@@ -500,6 +500,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_file(safe(STATIC, p[len("/static/"):]))
         if p.startswith("/videos/"):
             return self.send_file(safe(VIDEOS, p[len("/videos/"):]))
+        if p == "/api/playbook":
+            return self.send_json({"text": PLAYBOOK.read_text() if PLAYBOOK.exists() else ""})
         if p == "/api/voices":
             return self.send_json({"credit": _presets.get("credit", ""),
                                    "voices": [public_voice(v) for v in all_voices()]})
