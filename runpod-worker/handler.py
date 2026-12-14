@@ -176,7 +176,15 @@ def _handle(job):
             refs = inp.get("references") or []
             if not refs or len(refs) > 9:
                 return {"error": "ref2va needs 1-9 input.references"}
-            call["references"] = [_image(r) for r in refs]
+            # MiniMax-H3 wants its own reference objects, built from files.
+            from diffusers.modular_pipelines.minimax_h3 import MiniMaxH3ImageReference
+
+            ref_dir = tempfile.mkdtemp(prefix="refs-")
+            call["references"] = []
+            for i, r in enumerate(refs):
+                path = os.path.join(ref_dir, f"ref{i + 1}.png")
+                _image(r).save(path)
+                call["references"].append(MiniMaxH3ImageReference.from_file(path))
     except Exception as e:  # bad URL / bad base64
         return {"error": f"could not read input image: {e}"}
 

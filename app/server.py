@@ -134,9 +134,11 @@ def build_input(req):
     }
     if req.get("seed") not in (None, ""):
         inp["seed"] = int(req["seed"])
-    if mode == "t2va":
+    if mode in ("t2va", "ref2va"):
         w, h = ASPECTS.get(req.get("aspect"), ASPECTS["16:9"])
         inp["width"], inp["height"] = w, h
+    if mode == "t2va":
+        pass
     elif mode == "fl2va":
         if not req.get("image"):
             raise ValueError("Add a first-frame image")
@@ -165,7 +167,7 @@ def submit(req):
         "frames": inp["num_frames"],
         "steps": inp["steps"],
         "seed": inp.get("seed"),
-        "aspect": req.get("aspect") if inp["task"] == "t2va" else None,
+        "aspect": req.get("aspect") if inp["task"] in ("t2va", "ref2va") else None,
         "created": time.time(),
         "finished": None,
         "video": None,

@@ -165,7 +165,7 @@ for (const id of ["mode","aspect","frames","steps"]) {
 function applyMode(){
   $("#imgBox").hidden = state.mode !== "fl2va";
   $("#refBox").hidden = state.mode !== "ref2va";
-  $("#aspectBox").hidden = state.mode !== "t2va";
+  $("#aspectBox").hidden = state.mode === "fl2va";
 }
 
 // image helpers
