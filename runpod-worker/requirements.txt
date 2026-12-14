@@ -1,3 +1,7 @@
+# torch 2.12 brings Triton 3.7: the base image's torch 2.7 / Triton 3.3 cannot compile
+# HyperFlow's INT8 kernels ("tl is not defined"). CUDA 13.0 wheels -> needs driver >= 13.0.
+torch==2.12.1
+torchvision==0.27.1
 hyperflow-h3-flash[fp8] @ https://github.com/Video-Rebirth/hyperflow-h3-flash/archive/refs/heads/main.zip
 runpod>=1.7
 requests
