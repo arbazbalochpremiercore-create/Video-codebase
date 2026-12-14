@@ -83,7 +83,7 @@ def env():
             if line and not line.startswith("#") and "=" in line:
                 k, v = line.split("=", 1)
                 vals[k.strip()] = v.strip().strip("'\"")
-    for k in ("RUNPOD_API_KEY", "RUNPOD_ENDPOINT_ID"):
+    for k in ("RUNPOD_API_KEY", "RUNPOD_ENDPOINT_ID", "LLM_API_KEY"):
         if os.environ.get(k):
             vals[k] = os.environ[k]
     return vals
@@ -100,6 +100,112 @@ def load_jobs():
     if JOBS_FILE.exists():
         for j in json.loads(JOBS_FILE.read_text()):
             _jobs[j["id"]] = j
+
+
+# ---------------------------------------------------------------- prompt enhancer (LLM)
+LLM_BASE = os.environ.get("LLM_BASE", "https://ollama.com")
+LLM_MODEL = os.environ.get("LLM_MODEL", "deepseek-v4.1-flash")
+GUIDE_URL = "https://huggingface.co/MiniMaxAI/MiniMax-H3/raw/main/docs/VIDEO_PROMPT_WRITING_GUIDE_{}_en.md"
+_guides = {}
+
+
+def guide(kind):
+    """MiniMax's official prompt-writing guides (base: T2VA/I2VA/FL2VA, ref: full-reference). Cached on disk."""
+    if kind not in _guides:
+        f = DATA / "prompting" / f"guide_{kind}.md"
+        if not f.exists():
+            f.parent.mkdir(parents=True, exist_ok=True)
+            urllib.request.urlretrieve(GUIDE_URL.format(kind), f)
+        _guides[kind] = f.read_text()
+    return _guides[kind]
+
+
+SYSTEM_RULES = """You rewrite a user's short video idea into the exact prompt format the MiniMax-H3 video+audio model was trained on.
+Follow the guide below precisely: section names, order, labels, the <d>[Language] ...</d> dialogue markup, timestamps, camera
+wording and sound sections. Output ONLY the final prompt text, with no preamble, no markdown fences and no commentary.
+
+Hard rules:
+- Keep everything the user asked for (people, actions, dialogue words, setting, mood, camera). Never drop or change their dialogue lines.
+- Make it concrete and visual, but do not invent identity details of referenced people that the user did not give; refer to them by their
+  labels (<Picture N>, <Subject N>, <Audio N>) and describe only what is safe to infer (clothing/appearance only if the user mentioned it).
+- Fit the action to the target duration; one shot unless the user asks for cuts. Write in English except dialogue (keep its language).
+- If voices (<Audio N>) are provided, define each as the voice timbre reference for the matching speaker and make that speaker's lines use it.
+- No unsafe, sexual, or real-public-figure impersonation content; if asked, rewrite neutrally.
+"""
+
+
+PLAYBOOK = DATA / "prompting" / "playbook.md"
+
+ADAPT = """You are the prompt writer inside an internal video studio. The video model is HyperFlow H3 (MiniMax-H3), not Seedance/Higgsfield:
+read every mention of Seedance/Higgsfield in the playbook as this model. Follow the team PLAYBOOK below for how to write the video prompt
+(template, timed TIMELINE beats that add up exactly to the clip length, STARTS/ENDS, CHARACTERS, CAMERA, AUDIO, restated details,
+screen direction, word limits, negatives).
+
+Output rules for this tool (they override the playbook's "output format" section):
+- Output ONLY the single video prompt text, ready to paste: no script, no timing table, no notes, no captions, no settings,
+  no questions, no markdown and no code fences.
+- Reference images are labelled <Picture 1>, <Picture 2>... Wherever the playbook says "from the reference image", write
+  "from <Picture N>" with the right number. Never describe a face in a new way.
+- Voices are labelled <Audio 1>, <Audio 2>... When voices are given, state in CHARACTERS which character speaks with which
+  "voice timbre from <Audio N>", and in the TIMELINE write each spoken line as <d>[English] exact line</d> (keep the line's
+  own language tag if it is not English), still with the speaker, energy, tone and accent.
+- Keep the user's exact dialogue lines; fix only spelling. Use the given duration and aspect ratio.
+"""
+
+
+def enhance_prompt(req):
+    mode = req.get("mode", "t2va")
+    idea = (req.get("prompt") or "").strip()
+    if not idea:
+        raise ValueError("Write your idea first, then enhance it")
+    key = env().get("LLM_API_KEY")
+    if not key:
+        raise RuntimeError("Set LLM_API_KEY to use Enhance")
+    frames = int(req.get("frames", 124))
+    secs = round(frames / 24, 2)
+    ctx = [f"Target duration: {secs} seconds at 24 fps.", f"Aspect ratio: {req.get('aspect') or '16:9'}."]
+    if mode == "ref2va":
+        n = max(1, int(req.get("n_images") or 1))
+        ctx.append(f"Task: full-reference mode. Reference images provided: " + ", ".join(f"<Picture {i+1}>" for i in range(n)) + ".")
+        for j, vid in enumerate((req.get("voices") or [])[:3]):
+            v = find_voice(vid)
+            if v:
+                desc = ", ".join(x for x in (v.get("gender"), v.get("accent"), v.get("tone")) if x)
+                ctx.append(f"<Audio {j+1}> is a spoken voice sample ({desc}) to use as a voice timbre reference.")
+        g = guide("ref")
+    elif mode == "fl2va":
+        if req.get("has_last_image"):
+            ctx.append(f"Task: FL2VA. <Picture 1> is the first frame (0.00 s) and <Picture 2> the last frame ({secs:.2f} s).")
+        else:
+            ctx.append("Task: I2VA. <Picture 1> is the first frame of the video.")
+        g = guide("base")
+    else:
+        ctx.append("Task: T2VA (text only, no reference images).")
+        g = guide("base")
+    body = {
+        "model": LLM_MODEL,
+        "stream": False,
+        "think": False,
+        "options": {"temperature": 0.5},
+        "messages": [
+            {"role": "system", "content": (ADAPT + "\n\n===== PLAYBOOK =====\n" + PLAYBOOK.read_text()) if PLAYBOOK.exists()
+             else SYSTEM_RULES + "\n\n===== GUIDE =====\n" + g},
+            {"role": "user", "content": "\n".join(ctx) + "\n\nUser's idea:\n" + idea},
+        ],
+    }
+    r = urllib.request.Request(f"{LLM_BASE}/api/chat", data=json.dumps(body).encode(), method="POST",
+                               headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(r, timeout=180) as resp:
+            out = json.loads(resp.read())
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"LLM error {e.code}: {e.read()[:200].decode(errors='replace')}")
+    text = (out.get("message") or {}).get("content", "").strip()
+    text = re.sub(r"^```[a-zA-Z]*\s*|\s*```$", "", text).strip()
+    if not text:
+        raise RuntimeError("The LLM returned an empty prompt; try again")
+    return {"prompt": text, "model": LLM_MODEL,
+            "tokens": [out.get("prompt_eval_count"), out.get("eval_count")]}
 
 
 # ---------------------------------------------------------------- voices
@@ -403,6 +509,7 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/api/config":
             cfg = env()
             return self.send_json({
+                "has_llm": bool(cfg.get("LLM_API_KEY")),
                 "has_key": bool(cfg.get("RUNPOD_API_KEY")),
                 "has_endpoint": bool(cfg.get("RUNPOD_ENDPOINT_ID")),
             })
@@ -446,6 +553,23 @@ class Handler(BaseHTTPRequestHandler):
             return
         if not self.authed():
             return
+        if self.path == "/api/playbook":
+            n = min(int(self.headers.get("Content-Length") or 0), 300000)
+            text = (json.loads(self.rfile.read(n) or b"{}").get("text") or "").strip()
+            PLAYBOOK.parent.mkdir(parents=True, exist_ok=True)
+            if text:
+                PLAYBOOK.write_text(text)
+            elif PLAYBOOK.exists():
+                PLAYBOOK.unlink()
+            return self.send_json({"ok": True, "chars": len(text)})
+        if self.path == "/api/enhance":
+            n = min(int(self.headers.get("Content-Length") or 0), 200000)
+            try:
+                return self.send_json(enhance_prompt(json.loads(self.rfile.read(n) or b"{}")))
+            except ValueError as e:
+                return self.send_json({"error": str(e)}, 400)
+            except Exception as e:
+                return self.send_json({"error": str(e)}, 502)
         if self.path == "/api/voices":
             n = int(self.headers.get("Content-Length") or 0)
             if n > 25 * 1024 * 1024:
