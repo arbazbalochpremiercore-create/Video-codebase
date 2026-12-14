@@ -116,11 +116,14 @@ main{overflow:auto;min-height:0}
       <div id="refBox" hidden>
         <label class="t">Reference images (up to 9) — call them &lt;Picture 1&gt;, &lt;Picture 2&gt; in the prompt</label>
         <div class="refs" id="refs"></div>
-        <label class="t" style="margin-top:16px">Voices (up to 3) — real human voice samples</label>
+      </div>
+
+      <div id="voiceBox">
+        <label class="t">🔊 Voices (pick up to 3) — real human voices</label>
         <div class="voices" id="voices"></div>
-        <div class="vhint">Selected voices become <code>&lt;Audio 1&gt;</code>, <code>&lt;Audio 2&gt;</code>… Click a badge to insert it.
+        <div class="vhint">Selected voices become <code>&lt;Audio 1&gt;</code>, <code>&lt;Audio 2&gt;</code>… Click a badge to insert it into the prompt.
           Example: <i>&lt;Picture 1&gt; says "Morning!" in the voice of &lt;Audio 1&gt;</i>.
-          <span id="vcredit"></span></div>
+          <span id="vmode"></span><span id="vcredit"></span></div>
       </div>
 
       <div>
@@ -184,6 +187,7 @@ for (const id of ["mode","aspect","frames","steps"]) {
   });
 }
 function applyMode(){
+  if (typeof voiceModeNote === "function") voiceModeNote();
   $("#imgBox").hidden = state.mode !== "fl2va";
   $("#refBox").hidden = state.mode !== "ref2va";
   $("#aspectBox").hidden = state.mode === "fl2va";
@@ -265,6 +269,7 @@ function renderVoices(){
       if (i >= 0) state.voices.splice(i, 1);
       else if (state.voices.length >= 3) return alert("Up to 3 voices per video");
       else state.voices.push(v.id);
+      if (state.voices.length && state.mode !== "ref2va") useReferencesMode();
       renderVoices();
     };
     box.appendChild(d);
@@ -285,10 +290,20 @@ function renderVoices(){
   };
   box.appendChild(add);
 }
+function useReferencesMode(){
+  // Voices need References mode (HyperFlow needs a picture alongside audio); carry the first-frame image over.
+  if (state.image && !state.refs.includes(state.image)) { state.refs.unshift(state.image); renderRefs(); }
+  $("#mode").querySelector('button[data-v="ref2va"]').click();
+}
+function voiceModeNote(){
+  const n = $("#vmode");
+  n.textContent = state.mode !== "ref2va" ? " Picking a voice switches to References mode (add a photo of who speaks). " : " ";
+}
 async function loadVoices(){
   try { const j = await (await fetch("/api/voices")).json(); voiceList = j.voices || []; $("#vcredit").textContent = j.credit ? " " + j.credit : ""; }
   catch { voiceList = []; }
   renderVoices();
+  voiceModeNote();
 }
 loadVoices();
 
