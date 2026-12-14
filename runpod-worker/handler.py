@@ -52,7 +52,7 @@ LOAD_ERROR = None
 
 DEFAULT_TASK = os.environ.get("DEFAULT_TASK", "t2va")
 OFFLOAD = os.environ.get("OFFLOAD", "auto")  # auto | none | model | stream
-TEXT_ENCODER_PRECISION = os.environ.get("TEXT_ENCODER_PRECISION", "fp8")  # bf16 | fp8
+TEXT_ENCODER_PRECISION = os.environ.get("TEXT_ENCODER_PRECISION", "bf16")  # bf16 | fp8 (fp8 needs torch>=2.9 hub kernels)
 # "auto" picks FlashAttention-3 on Hopper, which needs torch>=2.9; sdpa works everywhere.
 ATTENTION = os.environ.get("ATTENTION", "sdpa")  # auto | sdpa | fa3
 FPS = 24
@@ -73,7 +73,7 @@ def _load(task: str):
         "device": "cuda",
         "offload": OFFLOAD,
         "text_encoder_precision": TEXT_ENCODER_PRECISION,
-        "attention": ATTENTION,
+        "attention_backend": ATTENTION,
     }
     try:
         params = inspect.signature(load_pipeline).parameters
