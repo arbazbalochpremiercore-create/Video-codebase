@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flowstage</title>
+<style>
+:root{
+  --bg:#0b0b0e; --panel:#131318; --panel2:#1a1a21; --line:#26262f; --text:#ececf1;
+  --muted:#8b8b99; --accent:#c6f24e; --accent-ink:#141a00; --danger:#ff6b6b; --radius:14px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
+  font:14px/1.45 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,input,textarea,select{font:inherit;color:inherit}
+.app{display:grid;grid-template-columns:380px 1fr;height:100vh}
+aside{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.brand{display:flex;align-items:center;gap:10px;padding:18px 20px;border-bottom:1px solid var(--line)}
+.logo{width:26px;height:26px;border-radius:8px;background:conic-gradient(from 200deg,var(--accent),#4ee6f2,#a64ef2,var(--accent))}
+.brand b{font-size:16px;letter-spacing:.2px}
+.brand small{margin-left:auto;color:var(--muted);font-size:11px}
+.form{padding:18px 20px;overflow:auto;flex:1;display:flex;flex-direction:column;gap:18px}
+label.t{display:block;color:var(--muted);font-size:12px;margin-bottom:8px;text-transform:uppercase;letter-spacing:.6px}
+.seg{display:flex;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px}
+.seg button{flex:1;border:0;background:transparent;padding:8px 6px;border-radius:8px;cursor:pointer;color:var(--muted);font-size:13px}
+.seg button.on{background:#2a2a34;color:var(--text)}
+textarea{width:100%;min-height:130px;resize:vertical;background:var(--panel2);border:1px solid var(--line);
+  border-radius:var(--radius);padding:12px;outline:none}
+textarea:focus,input:focus{border-color:#45454f}
+.drops{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.drop{position:relative;aspect-ratio:4/3;border:1px dashed #3a3a46;border-radius:12px;background:var(--panel2);
+  display:flex;align-items:center;justify-content:center;text-align:center;color:var(--muted);font-size:12px;cursor:pointer;overflow:hidden}
+.drop.over{border-color:var(--accent)}
+.drop img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.drop .x{position:absolute;top:6px;right:6px;background:#000a;border:0;border-radius:50%;width:22px;height:22px;cursor:pointer;z-index:2}
+.refs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.refs .drop{aspect-ratio:1}
+input[type=number]{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:9px 12px;outline:none}
+.row{display:flex;gap:10px}.row>*{flex:1}
+.foot{padding:16px 20px;border-top:1px solid var(--line)}
+.go{width:100%;border:0;border-radius:12px;padding:14px;background:var(--accent);color:var(--accent-ink);
+  font-weight:700;font-size:15px;cursor:pointer;transition:transform .08s,opacity .2s}
+.go:active{transform:scale(.99)} .go:disabled{opacity:.5;cursor:default}
+.hint{color:var(--muted);font-size:12px;margin-top:8px;text-align:center}
+.err{color:var(--danger);font-size:13px;margin-top:8px;text-align:center;min-height:1em}
+main{overflow:auto;min-height:0}
+.top{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;padding:16px 24px;
+  background:linear-gradient(var(--bg) 70%,transparent)}
+.top h1{font-size:16px;margin:0;font-weight:600}
+.top .count{color:var(--muted)}
+.banner{margin:0 24px 12px;padding:12px 14px;border:1px solid #5a4a1a;background:#221c0a;border-radius:12px;color:#f2d68a;font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px;padding:4px 24px 40px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;display:flex;flex-direction:column}
+.media{position:relative;aspect-ratio:16/9;background:#000;cursor:pointer}
+.media.p916{aspect-ratio:9/16;max-height:520px}
+.media.p11{aspect-ratio:1}
+.media video{width:100%;height:100%;object-fit:cover;display:block}
+.pending{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
+  background:linear-gradient(110deg,#15151b 30%,#22222b 50%,#15151b 70%);background-size:250% 100%;animation:sh 1.6s linear infinite;color:var(--muted)}
+@keyframes sh{to{background-position:-250% 0}}
+.pending b{color:var(--text);font-weight:600}
+.failed{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:18px;text-align:center;
+  color:var(--danger);background:#1a0e10;font-size:12px;word-break:break-word}
+.meta{padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.prompt{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.tags{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.tag{font-size:11px;color:var(--muted);background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:2px 8px}
+.acts{margin-left:auto;display:flex;gap:4px}
+.ib{border:0;background:transparent;color:var(--muted);cursor:pointer;padding:4px 6px;border-radius:6px;font-size:13px;text-decoration:none}
+.ib:hover{background:var(--panel2);color:var(--text)}
+.empty{grid-column:1/-1;text-align:center;color:var(--muted);padding:90px 20px}
+.empty div{font-size:40px;margin-bottom:8px}
+.lb{position:fixed;inset:0;background:#000d;display:none;align-items:center;justify-content:center;z-index:20;padding:30px}
+.lb.on{display:flex}
+.lb video{max-width:100%;max-height:100%;border-radius:12px}
+@media (max-width:860px){.app{grid-template-columns:1fr;height:auto}aside{border-right:0}main{overflow:visible}}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside>
+    <div class="brand"><div class="logo"></div><b>Flowstage</b><small>HyperFlow H3 Flash</small></div>
+    <div class="form">
+      <div>
+        <label class="t">Mode</label>
+        <div class="seg" id="mode">
+          <button data-v="t2va" class="on">Text → Video</button>
+          <button data-v="fl2va">Image → Video</button>
+          <button data-v="ref2va">References</button>
+        </div>
+      </div>
+
+      <div id="imgBox" hidden>
+        <label class="t">Frames</label>
+        <div class="drops">
+          <div class="drop" data-slot="image">First frame<br>(required)</div>
+          <div class="drop" data-slot="last_image">Last frame<br>(optional)</div>
+        </div>
+      </div>
+
+      <div id="refBox" hidden>
+        <label class="t">Reference images (up to 9) — call them &lt;Picture 1&gt;, &lt;Picture 2&gt; in the prompt</label>
+        <div class="refs" id="refs"></div>
+      </div>
+
+      <div>
+        <label class="t">Prompt</label>
+        <textarea id="prompt" placeholder="Describe the shot, the motion and the sound… e.g. A chef slides a steaming bowl of ramen across a wooden counter; rain taps on the window."></textarea>
+      </div>
+
+      <div id="aspectBox">
+        <label class="t">Aspect ratio</label>
+        <div class="seg" id="aspect">
+          <button data-v="16:9" class="on">16:9</button><button data-v="9:16">9:16</button><button data-v="1:1">1:1</button>
+        </div>
+      </div>
+
+      <div>
+        <label class="t">Duration</label>
+        <div class="seg" id="frames">
+          <button data-v="124" class="on">5 s</button><button data-v="243">10 s</button><button data-v="362">15 s</button>
+        </div>
+      </div>
+
+      <div>
+        <label class="t">Quality</label>
+        <div class="seg" id="steps">
+          <button data-v="4">Fast</button><button data-v="6" class="on">Balanced</button><button data-v="8">Best</button>
+        </div>
+      </div>
+
+      <div>
+        <label class="t">Seed (empty = random)</label>
+        <input type="number" id="seed" min="0" placeholder="random">
+      </div>
+    </div>
+    <div class="foot">
+      <button class="go" id="go">Generate</button>
+      <div class="err" id="err"></div>
+      <div class="hint">Ctrl + Enter to generate · video comes with audio</div>
+    </div>
+  </aside>
+
+  <main>
+    <div class="top"><h1>Your generations</h1><span class="count" id="count"></span></div>
+    <div class="banner" id="banner" hidden></div>
+    <div class="grid" id="grid"></div>
+  </main>
+</div>
+<div class="lb" id="lb"><video id="lbv" controls autoplay></video></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const state = { mode:"t2va", aspect:"16:9", frames:"124", steps:"6", image:null, last_image:null, refs:[] };
+
+// segmented controls
+for (const id of ["mode","aspect","frames","steps"]) {
+  $("#"+id).addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    $("#"+id).querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
+    state[id] = b.dataset.v;
+    if (id === "mode") applyMode();
+  });
+}
+function applyMode(){
+  $("#imgBox").hidden = state.mode !== "fl2va";
+  $("#refBox").hidden = state.mode !== "ref2va";
+  $("#aspectBox").hidden = state.mode !== "t2va";
+}
+
+// image helpers
+function pickFile(){ return new Promise(res => {
+  const i = document.createElement("input"); i.type = "file"; i.accept = "image/*";
+  i.onchange = () => res(i.files[0]); i.click();
+});}
+function toDataURL(file){ return new Promise((res, rej) => {
+  if (!file || !file.type.startsWith("image/")) return rej(new Error("Not an image"));
+  const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file);
+});}
+function wireDrop(el, onFile){
+  el.addEventListener("click", async e => { if (e.target.classList.contains("x")) return; const f = await pickFile(); if (f) onFile(f); });
+  el.addEventListener("dragover", e => { e.preventDefault(); el.classList.add("over"); });
+  el.addEventListener("dragleave", () => el.classList.remove("over"));
+  el.addEventListener("drop", e => { e.preventDefault(); el.classList.remove("over"); const f = e.dataTransfer.files[0]; if (f) onFile(f); });
+}
+function fillDrop(el, url, label, onClear){
+  el.innerHTML = url ? `<img src="${url}"><button class="x" title="Remove">✕</button>` : label;
+  if (url) el.querySelector(".x").onclick = e => { e.stopPropagation(); onClear(); };
+}
+document.querySelectorAll(".drop[data-slot]").forEach(el => {
+  const slot = el.dataset.slot, label = el.innerHTML;
+  const render = () => fillDrop(el, state[slot], label, () => { state[slot] = null; render(); });
+  wireDrop(el, async f => { state[slot] = await toDataURL(f); render(); });
+});
+function renderRefs(){
+  const box = $("#refs"); box.innerHTML = "";
+  state.refs.forEach((url, i) => {
+    const d = document.createElement("div"); d.className = "drop";
+    fillDrop(d, url, "", () => { state.refs.splice(i, 1); renderRefs(); });
+    const n = document.createElement("span"); n.className = "tag"; n.textContent = "Picture " + (i+1);
+    n.style.cssText = "position:absolute;left:6px;bottom:6px;z-index:2;background:#000a";
+    d.appendChild(n); box.appendChild(d);
+  });
+  if (state.refs.length < 9) {
+    const add = document.createElement("div"); add.className = "drop"; add.innerHTML = "+ Add";
+    wireDrop(add, async f => { state.refs.push(await toDataURL(f)); renderRefs(); });
+    box.appendChild(add);
+  }
+}
+renderRefs();
+
+// generate
+async function generate(){
+  $("#err").textContent = "";
+  const body = {
+    mode: state.mode, prompt: $("#prompt").value, aspect: state.aspect,
+    frames: +state.frames, steps: +state.steps, seed: $("#seed").value,
+    image: state.image, last_image: state.last_image, references: state.refs,
+  };
+  $("#go").disabled = true; $("#go").textContent = "Sending…";
+  try {
+    const r = await fetch("/api/generate", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body) });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || "Request failed");
+    await refresh();
+  } catch (e) { $("#err").textContent = e.message; }
+  finally { $("#go").disabled = false; $("#go").textContent = "Generate"; }
+}
+$("#go").onclick = generate;
+$("#prompt").addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) generate(); });
+
+// gallery
+const LABEL = { IN_QUEUE:"In queue — waking a GPU", IN_PROGRESS:"Generating", COMPLETED:"Done" };
+const MODE = { t2va:"Text→Video", fl2va:"Image→Video", ref2va:"References" };
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const secs = t => { t = Math.max(0, Math.round(t)); return t >= 60 ? `${Math.floor(t/60)}m ${t%60}s` : `${t}s`; };
+let jobs = [];
+const cards = new Map();
+
+function cardHTML(j){
+  const shape = j.aspect === "9:16" ? "p916" : j.aspect === "1:1" ? "p11" : "";
+  const done = j.status === "COMPLETED" && j.video;
+  const failed = ["FAILED","CANCELLED","TIMED_OUT","ERROR"].includes(j.status);
+  const media = done ? `<video src="${j.video}" muted loop playsinline preload="metadata"></video>`
+    : failed ? `<div class="failed">${esc(j.status)}<br>${esc(j.error || "")}</div>`
+    : `<div class="pending"><b>${esc(LABEL[j.status] || j.status)}</b><span class="el" data-t="${j.created}"></span>
+       ${j.warning ? `<small style="color:#f2d68a">${esc(j.warning)}</small>` : ""}</div>`;
+  return `<div class="media ${shape}">${media}</div>
+    <div class="meta">
+      <div class="prompt" title="${esc(j.prompt)}">${esc(j.prompt)}</div>
+      <div class="tags">
+        <span class="tag">${MODE[j.mode] || j.mode}</span>
+        <span class="tag">${(j.frames/24).toFixed(1)} s</span>
+        ${j.seed != null ? `<span class="tag">seed ${j.seed}</span>` : ""}
+        ${j.finished && done ? `<span class="tag">${secs(j.finished - j.created)}</span>` : ""}
+        <span class="acts">
+          <button class="ib" data-a="reuse" title="Reuse prompt">↺</button>
+          ${done ? `<a class="ib" href="${j.video}" download="flowstage-${j.id}.mp4" title="Download">⤓</a>` : ""}
+          <button class="ib" data-a="del" title="${done || failed ? "Delete" : "Cancel"}">✕</button>
+        </span>
+      </div>
+    </div>`;
+}
+function render(){
+  const grid = $("#grid");
+  $("#count").textContent = jobs.length ? `${jobs.length}` : "";
+  if (!jobs.length) { grid.innerHTML = `<div class="empty"><div>🎬</div>Your videos will show up here.</div>`; cards.clear(); return; }
+  grid.querySelector(".empty")?.remove();
+  const keep = new Set(jobs.map(j => j.id));
+  for (const [id, c] of cards) if (!keep.has(id)) { c.el.remove(); cards.delete(id); }
+  jobs.forEach((j, i) => {
+    const sig = `${j.status}|${j.video}|${j.warning || ""}|${j.seed}`;
+    let c = cards.get(j.id);
+    if (!c) { const el = document.createElement("div"); el.className = "card"; el.dataset.id = j.id; c = { el, sig:"" }; cards.set(j.id, c); }
+    if (c.sig !== sig) { c.el.innerHTML = cardHTML(j); c.sig = sig; }
+    if (grid.children[i] !== c.el) grid.insertBefore(c.el, grid.children[i] || null);
+  });
+  tick();
+}
+function tick(){ document.querySelectorAll(".el").forEach(e => e.textContent = secs(Date.now()/1000 - e.dataset.t)); }
+setInterval(tick, 1000);
+
+$("#grid").addEventListener("mouseover", e => { const v = e.target.closest(".media")?.querySelector("video"); if (v) v.play().catch(()=>{}); });
+$("#grid").addEventListener("mouseout", e => { const v = e.target.closest(".media")?.querySelector("video"); if (v && !v.parentElement.contains(e.relatedTarget)) v.pause(); });
+$("#grid").addEventListener("click", async e => {
+  const card = e.target.closest(".card"); if (!card) return;
+  const j = jobs.find(x => x.id === card.dataset.id); if (!j) return;
+  const a = e.target.closest("[data-a]")?.dataset.a;
+  if (a === "reuse") { $("#prompt").value = j.prompt; if (j.seed != null) $("#seed").value = j.seed; $("#prompt").focus(); }
+  else if (a === "del") {
+    if (!confirm(j.status === "COMPLETED" ? "Delete this video?" : "Cancel / remove this job?")) return;
+    await fetch(`/api/jobs/${j.id}`, { method:"DELETE" }); refresh();
+  } else if (e.target.closest(".media") && j.video) { $("#lbv").src = j.video; $("#lb").classList.add("on"); }
+});
+$("#lb").onclick = e => { if (e.target.id === "lb") { $("#lbv").pause(); $("#lb").classList.remove("on"); } };
+document.addEventListener("keydown", e => { if (e.key === "Escape") $("#lb").click(); });
+
+async function refresh(){
+  try { jobs = await (await fetch("/api/jobs")).json(); render(); } catch {}
+}
+async function checkConfig(){
+  try {
+    const c = await (await fetch("/api/config")).json();
+    const miss = [!c.has_key && "RUNPOD_API_KEY", !c.has_endpoint && "RUNPOD_ENDPOINT_ID"].filter(Boolean);
+    $("#banner").hidden = !miss.length;
+    if (miss.length) $("#banner").textContent = `Add ${miss.join(" and ")} to the .env file, then restart the app.`;
+  } catch {}
+}
+checkConfig(); refresh(); setInterval(refresh, 3000);
+</script>
+</body>
+</html>
