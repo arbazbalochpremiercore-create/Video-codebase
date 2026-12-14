@@ -32,12 +32,23 @@ if os.path.isdir(VOLUME):
     os.environ.setdefault("HF_HOME", os.path.join(VOLUME, "hf"))
     os.environ.setdefault("TRITON_CACHE_DIR", os.path.join(VOLUME, "triton-cache"))
 
+import traceback
+
 import requests
 import runpod
-import torch
-from diffusers.utils.export_utils import encode_video
-from hyperflow_h3_flash import load_pipeline
-from PIL import Image
+
+# Heavy imports are guarded so an import failure is reported through the job
+# result instead of crash-looping the worker.
+IMPORT_ERROR = None
+try:
+    import torch
+    from diffusers.utils.export_utils import encode_video
+    from hyperflow_h3_flash import load_pipeline
+    from PIL import Image
+except Exception:
+    IMPORT_ERROR = traceback.format_exc()
+    print("[hyperflow] IMPORT FAILED\n" + IMPORT_ERROR, flush=True)
+LOAD_ERROR = None
 
 DEFAULT_TASK = os.environ.get("DEFAULT_TASK", "t2va")
 OFFLOAD = os.environ.get("OFFLOAD", "auto")  # auto | none | model | stream
@@ -103,6 +114,17 @@ def _upload_or_encode(path: str, job_id: str) -> dict:
 
 
 def handler(job):
+    if IMPORT_ERROR:
+        return {"error": "worker import failed", "traceback": IMPORT_ERROR[-4000:]}
+    try:
+        return _handle(job)
+    except Exception:
+        tb = traceback.format_exc()
+        print("[hyperflow] JOB FAILED\n" + tb, flush=True)
+        return {"error": "generation failed", "traceback": tb[-4000:]}
+
+
+def _handle(job):
     inp = job.get("input") or {}
     prompt = inp.get("prompt")
     if not prompt:
@@ -187,6 +209,10 @@ def handler(job):
 
 if __name__ == "__main__":
     # Warm the default pipeline at worker start so the first job doesn't pay for it twice.
-    if os.environ.get("PRELOAD", "1") == "1":
-        _load(DEFAULT_TASK)
+    if os.environ.get("PRELOAD", "1") == "1" and not IMPORT_ERROR:
+        try:
+            _load(DEFAULT_TASK)
+        except Exception:
+            LOAD_ERROR = traceback.format_exc()
+            print("[hyperflow] PRELOAD FAILED (jobs will retry the load)\n" + LOAD_ERROR, flush=True)
     runpod.serverless.start({"handler": handler})
