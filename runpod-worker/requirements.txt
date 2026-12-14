@@ -1,0 +1,6 @@
+hyperflow-h3-flash[fp8] @ https://github.com/Video-Rebirth/hyperflow-h3-flash/archive/refs/heads/main.zip
+runpod>=1.7
+requests
+pillow
+boto3
+av
