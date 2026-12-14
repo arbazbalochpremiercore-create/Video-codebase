@@ -7,6 +7,14 @@ VOL=${VOLUME_PATH:-/runpod-volume}
 ENV=$VOL/venv
 APP=$VOL/app
 RAW=${WORKER_SOURCE:-https://raw.githubusercontent.com/arbazbalochpremiercore-create/Video-codebase/main/runpod-worker}
+# Free space on the volume before writing anything: the FP8 text encoder
+# (~35 GB) is unused when TEXT_ENCODER_PRECISION=bf16, and old logs pile up.
+if [ "${TEXT_ENCODER_PRECISION:-bf16}" != "fp8" ] && [ -d "$VOL/hf/hub/models--Qwen--Qwen3-VL-32B-Instruct-FP8" ]; then
+  echo "[boot] removing unused FP8 text encoder from volume"
+  rm -rf "$VOL/hf/hub/models--Qwen--Qwen3-VL-32B-Instruct-FP8"
+fi
+find "$VOL/logs" -type f -mtime +3 -delete 2>/dev/null || true
+df -h "$VOL" 2>/dev/null | tail -1
 mkdir -p "$APP" "$VOL/logs"
 LOG="$VOL/logs/worker-$(date -u +%Y%m%dT%H%M%SZ)-${RUNPOD_POD_ID:-local}.log"
 exec > >(tee -a "$LOG") 2>&1
