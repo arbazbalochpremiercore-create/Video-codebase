@@ -317,6 +317,23 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(jobs)
         self.send_json({"error": "not found"}, 404)
 
+    def retry(self, job_id):
+        with _lock:
+            job = _jobs.get(job_id)
+        if not job:
+            return self.send_json({"error": "not found"}, 404)
+        if job["status"] not in DONE or job["status"] == "COMPLETED":
+            return self.send_json({"error": "only failed jobs can be retried"}, 400)
+        try:
+            res = runpod("POST", f"retry/{job['runpod_id']}")
+        except Exception as e:
+            return self.send_json({"error": f"retry failed (RunPod keeps failed jobs only for a while): {e}"}, 502)
+        with _lock:
+            job.update(status=res.get("status", "IN_QUEUE"), error=None, finished=None, created=time.time())
+            job.pop("warning", None)
+            save_jobs()
+        self.send_json(job)
+
     def do_POST(self):
         if self.path == "/login":
             n = min(int(self.headers.get("Content-Length") or 0), 4096)
@@ -334,6 +351,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         if not self.authed():
             return
+        m = re.fullmatch(r"/api/jobs/([0-9a-f]+)/retry", self.path)
+        if m:
+            return self.retry(m.group(1))
         if self.path != "/api/generate":
             return self.send_json({"error": "not found"}, 404)
         n = int(self.headers.get("Content-Length") or 0)

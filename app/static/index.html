@@ -255,6 +255,7 @@ function cardHTML(j){
         ${j.finished && done ? `<span class="tag">${secs(j.finished - j.created)}</span>` : ""}
         <span class="acts">
           <button class="ib" data-a="reuse" title="Reuse prompt">↺</button>
+          ${failed ? `<button class="ib" data-a="retry" title="Retry with the same inputs">⟳ Retry</button>` : ""}
           ${done ? `<a class="ib" href="${j.video}" download="flowstage-${j.id}.mp4" title="Download">⤓</a>` : ""}
           <button class="ib" data-a="del" title="${done || failed ? "Delete" : "Cancel"}">✕</button>
         </span>
@@ -286,6 +287,11 @@ $("#grid").addEventListener("click", async e => {
   const card = e.target.closest(".card"); if (!card) return;
   const j = jobs.find(x => x.id === card.dataset.id); if (!j) return;
   const a = e.target.closest("[data-a]")?.dataset.a;
+  if (a === "retry") {
+    const r = await fetch(`/api/jobs/${j.id}/retry`, { method:"POST" });
+    if (!r.ok) alert((await r.json()).error || "Retry failed");
+    refresh(); return;
+  }
   if (a === "reuse") { $("#prompt").value = j.prompt; if (j.seed != null) $("#seed").value = j.seed; $("#prompt").focus(); }
   else if (a === "del") {
     if (!confirm(j.status === "COMPLETED" ? "Delete this video?" : "Cancel / remove this job?")) return;
