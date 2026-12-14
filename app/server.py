@@ -27,6 +27,12 @@ STATIC = Path(__file__).resolve().parent / "static"
 DATA = Path(os.environ.get("DATA_DIR", ROOT / "data"))
 VIDEOS = DATA / "videos"
 JOBS_FILE = DATA / "jobs.json"
+VOICES = DATA / "voices"
+PRESET_DIR = Path(__file__).resolve().parent / "voices"
+APP_SOURCE = os.environ.get("APP_SOURCE", "")  # raw GitHub base of app/, used to fetch preset voices on the pod
+AUDIO_EXT = {"audio/wav": "wav", "audio/x-wav": "wav", "audio/wave": "wav", "audio/mpeg": "mp3", "audio/mp3": "mp3",
+             "audio/mp4": "m4a", "audio/x-m4a": "m4a", "audio/aac": "aac", "audio/ogg": "ogg", "audio/flac": "flac",
+             "audio/x-flac": "flac", "audio/webm": "webm"}
 HOST = os.environ.get("HOST", "127.0.0.1")
 PORT = int(os.environ.get("PORT", "8787"))
 MAX_BODY = 60 * 1024 * 1024
@@ -96,6 +102,76 @@ def load_jobs():
             _jobs[j["id"]] = j
 
 
+# ---------------------------------------------------------------- voices
+_presets = {"credit": "", "voices": []}
+
+
+def load_presets():
+    """Preset voices ship with the app (app/voices). On the pod only server.py is fetched, so download them once."""
+    global _presets
+    src = PRESET_DIR
+    if not (src / "index.json").exists() and APP_SOURCE:
+        src = DATA / "voice-presets"
+        src.mkdir(parents=True, exist_ok=True)
+        try:
+            urllib.request.urlretrieve(f"{APP_SOURCE}/voices/index.json", src / "index.json")
+            for v in json.loads((src / "index.json").read_text())["voices"]:
+                if not (src / v["file"]).exists():
+                    urllib.request.urlretrieve(f"{APP_SOURCE}/voices/{v['file']}", src / v["file"])
+        except Exception as e:
+            print(f"[voices] could not fetch presets: {e}")
+    if (src / "index.json").exists():
+        _presets = json.loads((src / "index.json").read_text())
+        for v in _presets["voices"]:
+            v["path"] = str(src / v["file"])
+            v["preset"] = True
+    print(f"[voices] {len(_presets['voices'])} preset voices")
+
+
+def user_voices():
+    f = VOICES / "user.json"
+    return json.loads(f.read_text()) if f.exists() else []
+
+
+def save_user_voices(vs):
+    VOICES.mkdir(parents=True, exist_ok=True)
+    (VOICES / "user.json").write_text(json.dumps(vs, indent=1))
+
+
+def all_voices():
+    return _presets["voices"] + user_voices()
+
+
+def find_voice(vid):
+    return next((v for v in all_voices() if v["id"] == vid), None)
+
+
+def public_voice(v):
+    keep = ("id", "name", "gender", "accent", "tone", "seconds", "preset", "transcript")
+    return {**{k: v.get(k) for k in keep}, "url": f"/voice-audio/{v['id']}"}
+
+
+def add_user_voice(req):
+    name = (req.get("name") or "").strip()[:40] or "My voice"
+    data = req.get("data") or ""
+    m = re.match(r"data:([^;,]+)?(;base64)?,(.*)", data, re.S)
+    if not m:
+        raise ValueError("Upload an audio file")
+    ext = AUDIO_EXT.get((m.group(1) or "").lower())
+    if not ext:
+        raise ValueError(f"Unsupported audio type {m.group(1)}; use WAV, MP3, M4A, OGG or FLAC")
+    raw = base64.b64decode(m.group(3))
+    if len(raw) > 15 * 1024 * 1024:
+        raise ValueError("Voice file too large (15 MB max); 5-20 seconds of clear speech is ideal")
+    vid = "u" + uuid.uuid4().hex[:10]
+    VOICES.mkdir(parents=True, exist_ok=True)
+    (VOICES / f"{vid}.{ext}").write_bytes(raw)
+    v = {"id": vid, "name": name, "gender": req.get("gender") or "", "accent": "", "tone": "your upload",
+         "file": f"{vid}.{ext}", "path": str(VOICES / f"{vid}.{ext}"), "preset": False}
+    save_user_voices(user_voices() + [v])
+    return v
+
+
 # ---------------------------------------------------------------- RunPod
 def runpod(method, path, body=None):
     cfg = env()
@@ -134,6 +210,8 @@ def build_input(req):
     }
     if req.get("seed") not in (None, ""):
         inp["seed"] = int(req["seed"])
+    if req.get("voices") and mode != "ref2va":
+        raise ValueError("Voices work in References mode: add a picture of who speaks, then pick voices")
     if mode in ("t2va", "ref2va"):
         w, h = ASPECTS.get(req.get("aspect"), ASPECTS["16:9"])
         inp["width"], inp["height"] = w, h
@@ -148,8 +226,17 @@ def build_input(req):
     elif mode == "ref2va":
         refs = req.get("references") or []
         if not refs:
-            raise ValueError("Add at least one reference image")
-        inp["references"] = [strip_data_url(r) for r in refs[:9]]
+            raise ValueError("Add at least one reference image (voices need a picture too)")
+        inp["references"] = [{"type": "image", "data": strip_data_url(r)} for r in refs[:9]]
+        names = []
+        for vid in (req.get("voices") or [])[:3]:
+            v = find_voice(vid)
+            if not v:
+                raise ValueError(f"Unknown voice {vid}")
+            inp["references"].append({"type": "audio", "ext": Path(v["path"]).suffix.lstrip("."),
+                                      "data": base64.b64encode(Path(v["path"]).read_bytes()).decode()})
+            names.append(v["name"])
+        inp["_voice_names"] = names
     else:
         raise ValueError(f"Unknown mode {mode}")
     return inp
@@ -157,6 +244,7 @@ def build_input(req):
 
 def submit(req):
     inp = build_input(req)
+    voice_names = inp.pop("_voice_names", [])
     res = runpod("POST", "run", {"input": inp})
     job = {
         "id": uuid.uuid4().hex[:12],
@@ -168,6 +256,7 @@ def submit(req):
         "steps": inp["steps"],
         "seed": inp.get("seed"),
         "aspect": req.get("aspect") if inp["task"] in ("t2va", "ref2va") else None,
+        "voices": voice_names,
         "created": time.time(),
         "finished": None,
         "video": None,
@@ -305,6 +394,12 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_file(safe(STATIC, p[len("/static/"):]))
         if p.startswith("/videos/"):
             return self.send_file(safe(VIDEOS, p[len("/videos/"):]))
+        if p == "/api/voices":
+            return self.send_json({"credit": _presets.get("credit", ""),
+                                   "voices": [public_voice(v) for v in all_voices()]})
+        if p.startswith("/voice-audio/"):
+            v = find_voice(p.rsplit("/", 1)[1])
+            return self.send_file(Path(v["path"])) if v else self.send_json({"error": "not found"}, 404)
         if p == "/api/config":
             cfg = env()
             return self.send_json({
@@ -351,6 +446,14 @@ class Handler(BaseHTTPRequestHandler):
             return
         if not self.authed():
             return
+        if self.path == "/api/voices":
+            n = int(self.headers.get("Content-Length") or 0)
+            if n > 25 * 1024 * 1024:
+                return self.send_json({"error": "Voice file too large"}, 413)
+            try:
+                return self.send_json(public_voice(add_user_voice(json.loads(self.rfile.read(n) or b"{}"))))
+            except ValueError as e:
+                return self.send_json({"error": str(e)}, 400)
         m = re.fullmatch(r"/api/jobs/([0-9a-f]+)/retry", self.path)
         if m:
             return self.retry(m.group(1))
@@ -370,6 +473,15 @@ class Handler(BaseHTTPRequestHandler):
     def do_DELETE(self):
         if not self.authed():
             return
+        mv = re.fullmatch(r"/api/voices/(u[0-9a-f]+)", self.path)
+        if mv:
+            vs = user_voices()
+            v = next((x for x in vs if x["id"] == mv.group(1)), None)
+            if not v:
+                return self.send_json({"error": "not found"}, 404)
+            Path(v["path"]).unlink(missing_ok=True)
+            save_user_voices([x for x in vs if x is not v])
+            return self.send_json({"ok": True})
         m = re.fullmatch(r"/api/jobs/([0-9a-f]+)", self.path)
         if not m:
             return self.send_json({"error": "not found"}, 404)
@@ -396,6 +508,7 @@ def safe(base: Path, rel: str) -> Path:
 def main():
     VIDEOS.mkdir(parents=True, exist_ok=True)
     load_jobs()
+    load_presets()
     threading.Thread(target=poller, daemon=True).start()
     if HOST not in ("127.0.0.1", "localhost") and not APP_PASSWORD:
         raise SystemExit("Refusing to listen publicly without APP_PASSWORD set")

@@ -1,0 +1,125 @@
+{
+ "credit": "Voices from LibriTTS-R (Koizumi et al., 2023), derived from LibriTTS/LibriSpeech (LibriVox public-domain audiobooks), licensed CC BY 4.0.",
+ "voices": [
+  {
+   "id": "ava",
+   "name": "Ava",
+   "gender": "female",
+   "accent": "American",
+   "tone": "bright, slightly high",
+   "file": "ava.wav",
+   "seconds": 12.0,
+   "transcript": "The stove in the cellar, always alluded to by Gilbert as the \"young furnace,\" had not yet been used, save by way of experiment, but it was believed to be a perfect success.",
+   "source": "LibriTTS-R speaker 4992 (4992_41806_000003_000002)",
+   "license": "CC BY 4.0"
+  },
+  {
+   "id": "mia",
+   "name": "Mia",
+   "gender": "female",
+   "accent": "American",
+   "tone": "warm, low",
+   "file": "mia.wav",
+   "seconds": 8.2,
+   "transcript": "Hear me, then:--Three tribes of mortal beings have still to be created, but if created by me they would be like gods.",
+   "source": "LibriTTS-R speaker 2961 (2961_961_000022_000003)",
+   "license": "CC BY 4.0"
+  },
+  {
+   "id": "grace",
+   "name": "Grace",
+   "gender": "female",
+   "accent": "American",
+   "tone": "natural, mid",
+   "file": "grace.wav",
+   "seconds": 12.9,
+   "transcript": "Bles did not know yet that she was down; but soon he would come searching, for he came each hour, and she pressed her little hands against her breast to still the beating of her heart and the bursting wonder of her love.",
+   "source": "LibriTTS-R speaker 1995 (1995_1837_000022_000003)",
+   "license": "CC BY 4.0"
+  },
+  {
+   "id": "nora",
+   "name": "Nora",
+   "gender": "female",
+   "accent": "Irish",
+   "tone": "soft, mid",
+   "file": "nora.wav",
+   "seconds": 8.3,
+   "transcript": "Well, sir, we never make coffee but in the afternoon. Would you like a good bavaroise, or a decanter of orgeat?\"",
+   "source": "LibriTTS-R speaker 3729 (3729_6852_000041_000001)",
+   "license": "CC BY 4.0"
+  },
+  {
+   "id": "claire",
+   "name": "Claire",
+   "gender": "female",
+   "accent": "Canadian",
+   "tone": "clear, mid",
+   "file": "claire.wav",
+   "seconds": 8.3,
+   "transcript": "Put the udder into a stewpan with sufficient water to cover it; let it stew gently till quite done, when take it out to cool.",
+   "source": "LibriTTS-R speaker 1919 (1919_142785_000118_000001)",
+   "license": "CC BY 4.0"
+  },
+  {
+   "id": "james",
+   "name": "James",
+   "gender": "male",
+   "accent": "American",
+   "tone": "deep, expressive",
+   "file": "james.wav",
+   "seconds": 12.0,
+   "transcript": "Does the Eagle know what is in the pit? Or wilt thou go ask the Mole: Can Wisdom be put in a silver rod? Or Love in a golden bowl?",
+   "source": "LibriTTS-R speaker 908 (908_157963_000004_000000)",
+   "license": "CC BY 4.0"
+  },
+  {
+   "id": "ethan",
+   "name": "Ethan",
+   "gender": "male",
+   "accent": "American",
+   "tone": "natural, mid",
+   "file": "ethan.wav",
+   "seconds": 9.3,
+   "transcript": "Once again he went to the customer's meter to look around, when a small piece of thick wire on the floor caught his eye. The problem was solved.",
+   "source": "LibriTTS-R speaker 2300 (2300_131720_000024_000004)",
+   "license": "CC BY 4.0"
+  },
+  {
+   "id": "leo",
+   "name": "Leo",
+   "gender": "male",
+   "accent": "American",
+   "tone": "very expressive, low",
+   "file": "leo.wav",
+   "seconds": 13.2,
+   "transcript": "You have the white of foaming water, of buildings and clouds, brought out brilliantly from a white ground; and though part of the subject is in deep shadow the eye at once catches the one black point admitted in front.",
+   "source": "LibriTTS-R speaker 1188 (1188_133604_000024_000001)",
+   "license": "CC BY 4.0"
+  },
+  {
+   "id": "oliver",
+   "name": "Oliver",
+   "gender": "male",
+   "accent": "English",
+   "tone": "light, slightly high",
+   "file": "oliver.wav",
+   "seconds": 9.0,
+   "transcript": "Two important points remained to be settled with that nation: their delivery of the king, and the estimation of their arrears.",
+   "source": "LibriTTS-R speaker 8224 (8224_274384_000022_000001)",
+   "license": "CC BY 4.0"
+  },
+  {
+   "id": "liam",
+   "name": "Liam",
+   "gender": "male",
+   "accent": "Irish",
+   "tone": "calm, low",
+   "file": "liam.wav",
+   "seconds": 9.0,
+   "transcript": "An ecstasy of flight made radiant his eyes and wild his breath and tremulous and wild and radiant his windswept limbs.",
+   "source": "LibriTTS-R speaker 1089 (1089_134691_000028_000003)",
+   "license": "CC BY 4.0"
+  }
+ ]
+}

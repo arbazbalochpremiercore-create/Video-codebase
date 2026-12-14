@@ -70,6 +70,21 @@ main{overflow:auto;min-height:0}
 .ib:hover{background:var(--panel2);color:var(--text)}
 .empty{grid-column:1/-1;text-align:center;color:var(--muted);padding:90px 20px}
 .empty div{font-size:40px;margin-bottom:8px}
+.voices{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.voice{position:relative;display:flex;align-items:center;gap:8px;padding:8px 9px;border:1px solid var(--line);border-radius:10px;
+  background:var(--panel2);cursor:pointer;user-select:none;min-width:0}
+.voice.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+.voice .play{flex:none;width:28px;height:28px;border-radius:50%;border:0;background:#2a2a34;color:var(--text);cursor:pointer;font-size:11px}
+.voice .play.playing{background:var(--accent);color:var(--accent-ink)}
+.voice .vt{min-width:0;line-height:1.25}
+.voice .vt b{display:block;font-size:13px;font-weight:600}
+.voice .vt span{display:block;font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.voice .badge{position:absolute;top:-7px;right:6px;background:var(--accent);color:var(--accent-ink);font-size:10px;font-weight:700;
+  border-radius:999px;padding:1px 7px;cursor:copy}
+.voice .del{position:absolute;bottom:3px;right:5px;border:0;background:none;color:var(--muted);cursor:pointer;font-size:12px}
+.vhint{color:var(--muted);font-size:12px;margin-top:8px;line-height:1.5}
+.vhint code{background:#2a2a34;border-radius:5px;padding:0 4px;color:var(--text)}
+.addvoice{border:1px dashed #3a3a46;border-radius:10px;background:transparent;color:var(--muted);cursor:pointer;padding:10px;font-size:12px}
 .lb{position:fixed;inset:0;background:#000d;display:none;align-items:center;justify-content:center;z-index:20;padding:30px}
 .lb.on{display:flex}
 .lb video{max-width:100%;max-height:100%;border-radius:12px}
@@ -101,6 +116,11 @@ main{overflow:auto;min-height:0}
       <div id="refBox" hidden>
         <label class="t">Reference images (up to 9) — call them &lt;Picture 1&gt;, &lt;Picture 2&gt; in the prompt</label>
         <div class="refs" id="refs"></div>
+        <label class="t" style="margin-top:16px">Voices (up to 3) — real human voice samples</label>
+        <div class="voices" id="voices"></div>
+        <div class="vhint">Selected voices become <code>&lt;Audio 1&gt;</code>, <code>&lt;Audio 2&gt;</code>… Click a badge to insert it.
+          Example: <i>&lt;Picture 1&gt; says "Morning!" in the voice of &lt;Audio 1&gt;</i>.
+          <span id="vcredit"></span></div>
       </div>
 
       <div>
@@ -151,7 +171,8 @@ main{overflow:auto;min-height:0}
 
 <script>
 const $ = s => document.querySelector(s);
-const state = { mode:"t2va", aspect:"16:9", frames:"124", steps:"6", image:null, last_image:null, refs:[] };
+const state = { mode:"t2va", aspect:"16:9", frames:"124", steps:"6", image:null, last_image:null, refs:[], voices:[] };
+let voiceList = [];
 
 // segmented controls
 for (const id of ["mode","aspect","frames","steps"]) {
@@ -209,6 +230,68 @@ function renderRefs(){
 }
 renderRefs();
 
+// voices
+let audio = null, playingId = null;
+function playVoice(v, btn){
+  if (audio) { audio.pause(); document.querySelectorAll(".play.playing").forEach(b => { b.classList.remove("playing"); b.textContent = "▶"; }); }
+  if (playingId === v.id) { playingId = null; return; }
+  audio = new Audio(v.url); playingId = v.id; btn.classList.add("playing"); btn.textContent = "■";
+  audio.onended = () => { btn.classList.remove("playing"); btn.textContent = "▶"; playingId = null; };
+  audio.play().catch(() => {});
+}
+function insertTag(tag){
+  const t = $("#prompt"), a = t.selectionStart ?? t.value.length;
+  t.value = t.value.slice(0, a) + tag + t.value.slice(t.selectionEnd ?? a); t.focus();
+  t.selectionStart = t.selectionEnd = a + tag.length;
+}
+function renderVoices(){
+  const box = $("#voices"); box.innerHTML = "";
+  state.voices = state.voices.filter(id => voiceList.some(v => v.id === id));
+  for (const v of voiceList) {
+    const n = state.voices.indexOf(v.id);
+    const d = document.createElement("div"); d.className = "voice" + (n >= 0 ? " on" : "");
+    const meta = [v.gender && v.gender[0].toUpperCase() + v.gender.slice(1), v.accent, v.tone].filter(Boolean).join(" · ");
+    d.innerHTML = `<button class="play" title="Listen">▶</button><div class="vt"><b>${esc(v.name)}</b><span title="${esc(meta)}">${esc(meta)}</span></div>`
+      + (n >= 0 ? `<span class="badge" title="Insert into prompt">Audio ${n+1}</span>` : "")
+      + (v.preset ? "" : `<button class="del" title="Delete this voice">✕</button>`);
+    d.querySelector(".play").onclick = e => { e.stopPropagation(); playVoice(v, e.currentTarget); };
+    d.querySelector(".badge")?.addEventListener("click", e => { e.stopPropagation(); insertTag(`<Audio ${n+1}>`); });
+    d.querySelector(".del")?.addEventListener("click", async e => {
+      e.stopPropagation(); if (!confirm(`Delete voice "${v.name}"?`)) return;
+      await fetch(`/api/voices/${v.id}`, { method:"DELETE" }); loadVoices();
+    });
+    d.onclick = () => {
+      const i = state.voices.indexOf(v.id);
+      if (i >= 0) state.voices.splice(i, 1);
+      else if (state.voices.length >= 3) return alert("Up to 3 voices per video");
+      else state.voices.push(v.id);
+      renderVoices();
+    };
+    box.appendChild(d);
+  }
+  const add = document.createElement("button"); add.className = "addvoice"; add.textContent = "+ Upload your own voice";
+  add.onclick = async () => {
+    const i = document.createElement("input"); i.type = "file"; i.accept = "audio/*";
+    i.onchange = async () => {
+      const f = i.files[0]; if (!f) return;
+      const name = prompt("Name this voice", f.name.replace(/\.[^.]+$/, "").slice(0, 40)); if (name === null) return;
+      add.textContent = "Uploading…";
+      const data = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(f); });
+      const r = await fetch("/api/voices", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({ name, data }) });
+      const j = await r.json(); if (!r.ok) alert(j.error || "Upload failed"); else state.voices.length < 3 && state.voices.push(j.id);
+      loadVoices();
+    };
+    i.click();
+  };
+  box.appendChild(add);
+}
+async function loadVoices(){
+  try { const j = await (await fetch("/api/voices")).json(); voiceList = j.voices || []; $("#vcredit").textContent = j.credit ? " " + j.credit : ""; }
+  catch { voiceList = []; }
+  renderVoices();
+}
+loadVoices();
+
 // generate
 async function generate(){
   $("#err").textContent = "";
@@ -216,6 +299,7 @@ async function generate(){
     mode: state.mode, prompt: $("#prompt").value, aspect: state.aspect,
     frames: +state.frames, steps: +state.steps, seed: $("#seed").value,
     image: state.image, last_image: state.last_image, references: state.refs,
+    voices: state.mode === "ref2va" ? state.voices : [],
   };
   $("#go").disabled = true; $("#go").textContent = "Sending…";
   try {
@@ -252,6 +336,7 @@ function cardHTML(j){
         <span class="tag">${MODE[j.mode] || j.mode}</span>
         <span class="tag">${(j.frames/24).toFixed(1)} s</span>
         ${j.seed != null ? `<span class="tag">seed ${j.seed}</span>` : ""}
+        ${(j.voices || []).map((n, i) => `<span class="tag">🔊 ${esc(n)}</span>`).join("")}
         ${j.finished && done ? `<span class="tag">${secs(j.finished - j.created)}</span>` : ""}
         <span class="acts">
           <button class="ib" data-a="reuse" title="Reuse prompt">↺</button>

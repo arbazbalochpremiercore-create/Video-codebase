@@ -22,6 +22,7 @@ import inspect
 import io
 import os
 import random
+import re
 import tempfile
 import time
 import uuid
@@ -92,16 +93,18 @@ def _load(task: str):
     return _pipes[task]
 
 
-def _image(src: str) -> Image.Image:
+def _bytes(src: str) -> bytes:
     if src.startswith(("http://", "https://")):
         r = requests.get(src, timeout=60)
         r.raise_for_status()
-        data = r.content
-    else:
-        if src.startswith("data:"):
-            src = src.split(",", 1)[1]
-        data = base64.b64decode(src)
-    return Image.open(io.BytesIO(data)).convert("RGB")
+        return r.content
+    if src.startswith("data:"):
+        src = src.split(",", 1)[1]
+    return base64.b64decode(src)
+
+
+def _image(src: str) -> Image.Image:
+    return Image.open(io.BytesIO(_bytes(src))).convert("RGB")
 
 
 def _upload_or_encode(path: str, job_id: str) -> dict:
@@ -174,17 +177,36 @@ def _handle(job):
                 call["last_image"] = _image(inp["last_image"])
         elif task == "ref2va":
             refs = inp.get("references") or []
-            if not refs or len(refs) > 9:
-                return {"error": "ref2va needs 1-9 input.references"}
+            # Entries: a plain string (image URL/base64) or {"type": "image"|"audio", "data": ..., "ext": ...}.
+            refs = [r if isinstance(r, dict) else {"type": "image", "data": r} for r in refs]
+            images = [r for r in refs if r.get("type", "image") == "image"]
+            audios = [r for r in refs if r.get("type") == "audio"]
+            if not images or len(images) > 9:
+                return {"error": "ref2va needs 1-9 reference images (voices cannot be the only reference)"}
+            if len(audios) > 3:
+                return {"error": "at most 3 voice/audio references"}
             # MiniMax-H3 wants its own reference objects, built from files.
-            from diffusers.modular_pipelines.minimax_h3 import MiniMaxH3ImageReference
+            from diffusers.modular_pipelines.minimax_h3 import (
+                MiniMaxH3AudioReference,
+                MiniMaxH3ImageReference,
+            )
 
             ref_dir = tempfile.mkdtemp(prefix="refs-")
             call["references"] = []
-            for i, r in enumerate(refs):
-                path = os.path.join(ref_dir, f"ref{i + 1}.png")
-                _image(r).save(path)
-                call["references"].append(MiniMaxH3ImageReference.from_file(path))
+            n_img = n_aud = 0
+            for r in refs:
+                if r.get("type") == "audio":
+                    n_aud += 1
+                    ext = re.sub(r"[^a-z0-9]", "", (r.get("ext") or "wav").lower())[:5] or "wav"
+                    path = os.path.join(ref_dir, f"audio{n_aud}.{ext}")
+                    with open(path, "wb") as f:
+                        f.write(_bytes(r["data"]))
+                    call["references"].append(MiniMaxH3AudioReference.from_file(path))
+                else:
+                    n_img += 1
+                    path = os.path.join(ref_dir, f"ref{n_img}.png")
+                    _image(r["data"]).save(path)
+                    call["references"].append(MiniMaxH3ImageReference.from_file(path))
     except Exception as e:  # bad URL / bad base64
         return {"error": f"could not read input image: {e}"}
 
