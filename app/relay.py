@@ -135,6 +135,8 @@ async def agent_ws(req):
                 "instructions": {"type": "constant", "text": s["instructions"]},
                 "voice": s["voice"], "allow_recording": False}})
             await status("live")
+            stats = {"mic_chunks": 0, "audio_out": 0, "user_words": 0, "agent_words": 0, "errors": []}
+            t_live = time.time()
 
             async def client_to_up():
                 async for m in ws:
@@ -145,12 +147,26 @@ async def agent_ws(req):
                     except Exception:
                         continue
                     if kind == "input_audio_buffer.append":  # visitors may only send audio
+                        stats["mic_chunks"] += 1
                         await up.send_str(m.data)
 
             async def up_to_client():
                 async for m in up:
                     if m.type != aiohttp.WSMsgType.TEXT:
                         break
+                    try:
+                        ev = json.loads(m.data)
+                        k = ev.get("type")
+                        if k == "response.audio.delta":
+                            stats["audio_out"] += 1
+                        elif k == "response.text.delta":
+                            stats["agent_words"] += 1
+                        elif k == "conversation.item.input_audio_transcription.delta":
+                            stats["user_words"] += 1
+                        elif k == "error":
+                            stats["errors"].append(str(ev.get("error", {}).get("message", ""))[:120])
+                    except Exception:
+                        pass
                     await ws.send_str(m.data)
 
             tasks = [asyncio.create_task(client_to_up()), asyncio.create_task(up_to_client())]
@@ -160,6 +176,7 @@ async def agent_ws(req):
             if not done:
                 await status("ended", msg="Call time limit reached.")
             await up.close()
+            print(f"[agent] call ended after {int(time.time() - t_live)}s: {json.dumps(stats)}", flush=True)
     finally:
         active_calls -= 1
         if not ws.closed:

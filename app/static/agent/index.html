@@ -166,6 +166,7 @@ function stop(msg){
 }
 
 $("#call").onclick = () => (ws ? stop("Call ended.") : start());
+if (location.hash === "#autostart") start();
 </script>
 </body>
 </html>
