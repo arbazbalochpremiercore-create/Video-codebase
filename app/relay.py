@@ -130,8 +130,11 @@ async def agent_ws(req):
     try:
         async with aiohttp.ClientSession(headers=headers) as http:
             await status("connecting")
-            if not await wait_ready(http, status, lambda: ws.closed):
-                if ws.closed:
+            def gone():
+                t = req.transport
+                return ws.closed or t is None or t.is_closing()
+            if not await wait_ready(http, status, gone):
+                if gone():
                     return ws
                 await status("error", msg="The agent did not wake up in time. Please try again.")
                 return ws
