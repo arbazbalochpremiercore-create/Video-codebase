@@ -38,6 +38,27 @@ button.call{border:0;border-radius:999px;padding:14px 30px;font-size:16px;font-w
   box-shadow:0 10px 30px #c8f04a33;display:flex;gap:10px;align-items:center}
 button.call.end{background:#ef4444;color:#fff;box-shadow:0 10px 30px #ef444433}
 button.call:disabled{opacity:.6;cursor:default}
+.vpick{display:flex;gap:8px;align-items:center;border:1px solid #2a2d36;background:#111318;border-radius:999px;padding:8px 16px;
+  cursor:pointer;color:var(--fg);font-size:14px}
+.vpick b{color:var(--accent)}
+.vpick:disabled{opacity:.5;cursor:default}
+.vpanel{position:fixed;inset:0;background:#000b;display:none;align-items:center;justify-content:center;z-index:10;padding:18px}
+.vpanel.open{display:flex}
+.vbox{background:#101218;border:1px solid #2a2d36;border-radius:16px;width:min(760px,100%);max-height:86vh;display:flex;flex-direction:column}
+.vhead{display:flex;align-items:center;padding:14px 18px;border-bottom:1px solid #22252e}
+.vhead h2{margin:0;font-size:17px;flex:1;text-align:left}
+.vhead button{background:none;border:0;color:var(--muted);font-size:22px;cursor:pointer}
+.vlist{overflow:auto;padding:12px 18px 18px;text-align:left}
+.vlist h3{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:14px 0 8px}
+.vgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}
+.vc{display:flex;gap:10px;align-items:center;border:1px solid #262a33;background:#151821;border-radius:12px;padding:9px 10px;cursor:pointer}
+.vc:hover{border-color:#3a3f4b}
+.vc.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+.vc .pl{flex:none;width:32px;height:32px;border-radius:50%;border:0;background:#232733;color:#fff;cursor:pointer;font-size:12px}
+.vc .pl.playing{background:var(--accent);color:#111}
+.vc .t{min-width:0}
+.vc .t b{display:block;font-size:14px}
+.vc .t span{display:block;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .note{position:fixed;bottom:10px;left:0;right:0;color:#5b6070;font-size:11px}
 </style>
 </head>
@@ -50,11 +71,16 @@ button.call:disabled{opacity:.6;cursor:default}
   </div>
   <h1 id="name">Assistant</h1>
   <div class="sub" id="title"></div>
+  <button class="vpick" id="vpick">🔊 Voice: <b id="vname">…</b> ▾</button>
   <div class="bars" id="bars"></div>
   <div class="caption" id="caption"></div>
   <button class="call" id="call">📞 Start conversation</button>
   <div class="status" id="status"></div>
 </main>
+<div class="vpanel" id="vpanel"><div class="vbox">
+  <div class="vhead"><h2>Choose a voice</h2><button id="vclose" aria-label="Close">✕</button></div>
+  <div class="vlist" id="vlist"></div>
+</div></div>
 <div class="note">AI voice agent · speech by Kyutai Unmute · conversations are not recorded</div>
 
 <script src="/agent/static/recorder.min.js"></script>
@@ -72,7 +98,32 @@ function caption(){
 }
 function esc(s){ return s.replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
 
+let voices = [], voice = null, prev = null;
+function renderVoices(){
+  const cur = voices.find(v => v.id === voice); $("#vname").textContent = cur ? cur.name : "Default";
+  const groups = [...new Set(voices.map(v => v.group || "Voices"))];
+  $("#vlist").innerHTML = groups.map(g => `<h3>${esc(g)}</h3><div class="vgrid">` + voices.filter(v => (v.group || "Voices") === g).map(v =>
+    `<div class="vc${v.id === voice ? " on" : ""}" data-id="${esc(v.id)}"><button class="pl" title="Listen">▶</button>
+      <div class="t"><b>${esc(v.name)}</b><span>${esc(v.desc)}</span></div></div>`).join("") + "</div>").join("");
+  document.querySelectorAll(".vc").forEach(el => {
+    const v = voices.find(x => x.id === el.dataset.id);
+    el.onclick = () => { voice = v.id; localStorage.setItem("agentVoice", v.id); renderVoices();
+                         setTimeout(() => $("#vpanel").classList.remove("open"), 250); };
+    el.querySelector(".pl").onclick = e => {
+      e.stopPropagation(); const b = e.currentTarget;
+      if (prev) { prev.a.pause(); prev.b.classList.remove("playing"); prev.b.textContent = "▶"; if (prev.b === b) { prev = null; return; } }
+      const a = new Audio(v.preview); a.play().catch(() => {}); b.classList.add("playing"); b.textContent = "■"; prev = { a, b };
+      a.onended = () => { b.classList.remove("playing"); b.textContent = "▶"; prev = null; };
+    };
+  });
+}
+$("#vpick").onclick = () => { if (!ws) $("#vpanel").classList.add("open"); };
+$("#vclose").onclick = () => $("#vpanel").classList.remove("open");
+$("#vpanel").onclick = e => { if (e.target.id === "vpanel") $("#vpanel").classList.remove("open"); };
+
 fetch("/agent/info").then(r => r.json()).then(i => {
+  voices = i.voices || []; const saved = localStorage.getItem("agentVoice");
+  voice = voices.some(v => v.id === saved) ? saved : i.voice; renderVoices();
   $("#name").textContent = i.name; $("#title").textContent = i.title || ""; document.title = `Talk to ${i.name}`;
   $("#ini").textContent = (i.name || "AI").split(/\s+/).map(w => w[0]).join("").slice(0, 2).toUpperCase();
   if (i.avatar) { const im = new Image(); im.src = i.avatar; im.alt = i.name; im.onload = () => { $("#face").innerHTML = ""; $("#face").appendChild(im); }; }
@@ -109,7 +160,8 @@ async function start(){
                         outputBufferSampleRate: ctx.sampleRate, resampleQuality: 0 });
   cancelAnimationFrame(raf); animate();
 
-  ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/agent/ws");
+  ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/agent/ws" + (voice ? "?voice=" + encodeURIComponent(voice) : ""));
+  $("#vpick").disabled = true; if (prev) prev.a.pause();
   ws.onmessage = e => onMsg(JSON.parse(e.data));
   ws.onclose = () => stop(live ? "Call ended." : null);
   ws.onerror = () => setStatus("Connection problem. Please try again.", true);
@@ -161,6 +213,7 @@ function stop(msg){
   try { ctx && ctx.close(); } catch {} ctx = null; anOut = anIn = out = null;
   cancelAnimationFrame(raf); root.style.setProperty("--lvl", 0); root.style.setProperty("--mic", 0);
   bars.forEach(el => el.style.setProperty("--h", 0));
+  $("#vpick").disabled = false;
   $("#main").className = "idle"; $("#call").className = "call"; $("#call").textContent = "📞 Start conversation"; $("#call").disabled = false;
   if (msg !== null && msg !== undefined && !$("#status").classList.contains("err")) setStatus(msg);
 }

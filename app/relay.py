@@ -32,6 +32,8 @@ DEFAULTS = {
     "instructions": "You are a friendly, concise voice assistant for our company. Greet the caller, ask how you can help, "
                     "and keep every answer short and conversational.",
 }
+VOICES = json.loads((STATIC / "voices.json").read_text())
+VOICE_IDS = {v["id"] for v in VOICES}
 active_calls = 0
 HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailers", "transfer-encoding",
        "upgrade", "content-length", "content-encoding", "host"}
@@ -70,7 +72,9 @@ async def agent_static(req):
 async def agent_info(_):
     s = settings()
     a = avatar_file()
-    return web.json_response({"name": s["name"], "title": s["title"], "configured": bool(AGENT_ENDPOINT),
+    return web.json_response({"name": s["name"], "title": s["title"], "configured": bool(AGENT_ENDPOINT), "voice": s["voice"],
+                              "voices": [{**v, "preview": "https://huggingface.co/kyutai/tts-voices/resolve/main/" + v["id"]}
+                                         for v in VOICES],
                               "avatar": f"/agent/avatar?v={int(a.stat().st_mtime)}" if a else None,
                               "busy": active_calls >= MAX_CALLS})
 
@@ -117,6 +121,8 @@ async def agent_ws(req):
 
     active_calls += 1
     s = settings()
+    if req.query.get("voice") in VOICE_IDS:  # visitor picked a voice on the page
+        s["voice"] = req.query["voice"]
     headers = {"Authorization": f"Bearer {RUNPOD_KEY}"}
     try:
         async with aiohttp.ClientSession(headers=headers) as http:
