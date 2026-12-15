@@ -24,6 +24,7 @@ RUNPOD_KEY = os.environ.get("RUNPOD_API_KEY", "")
 MAX_CALLS = int(os.environ.get("AGENT_MAX_CALLS", "3"))
 MAX_CALL_S = int(os.environ.get("AGENT_MAX_CALL_SECONDS", "600"))
 WAKE_TIMEOUT_S = 420
+SILENCE_HANGUP_S = int(os.environ.get("AGENT_SILENCE_HANGUP_SECONDS", "120"))
 
 DEFAULTS = {
     "name": "Ava",
@@ -143,6 +144,7 @@ async def agent_ws(req):
             await status("live")
             stats = {"mic_chunks": 0, "audio_out": 0, "user_words": 0, "agent_words": 0, "errors": []}
             t_live = time.time()
+            last_speech = [time.time()]
 
             async def client_to_up():
                 async for m in ws:
@@ -169,18 +171,29 @@ async def agent_ws(req):
                             stats["agent_words"] += 1
                         elif k == "conversation.item.input_audio_transcription.delta":
                             stats["user_words"] += 1
+                            last_speech[0] = time.time()
+                        elif k == "input_audio_buffer.speech_started":
+                            last_speech[0] = time.time()
                         elif k == "error":
                             stats["errors"].append(str(ev.get("error", {}).get("message", ""))[:120])
                     except Exception:
                         pass
                     await ws.send_str(m.data)
 
-            tasks = [asyncio.create_task(client_to_up()), asyncio.create_task(up_to_client())]
+            async def silence_watch():  # hang up when the caller has said nothing for SILENCE_HANGUP_S
+                while time.time() - last_speech[0] < SILENCE_HANGUP_S:
+                    await asyncio.sleep(5)
+                stats["hangup"] = "silence"
+
+            tasks = [asyncio.create_task(client_to_up()), asyncio.create_task(up_to_client()),
+                     asyncio.create_task(silence_watch())]
             done, pending = await asyncio.wait(tasks, timeout=MAX_CALL_S, return_when=asyncio.FIRST_COMPLETED)
             for t in pending:
                 t.cancel()
             if not done:
                 await status("ended", msg="Call time limit reached.")
+            elif stats.get("hangup") == "silence":
+                await status("ended", msg="Call ended after 2 minutes of silence.")
             await up.close()
             print(f"[agent] call ended after {int(time.time() - t_live)}s: {json.dumps(stats)}", flush=True)
     finally:
