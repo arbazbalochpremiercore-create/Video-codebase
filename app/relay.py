@@ -87,10 +87,12 @@ async def agent_avatar(_):
     return web.FileResponse(a, headers={"Cache-Control": "public, max-age=300"})
 
 
-async def wait_ready(http, send_status):
+async def wait_ready(http, send_status, gone):
     """Poll the endpoint until a worker is healthy. Requests also make RunPod start a worker if none is running."""
     t0 = time.time()
     while time.time() - t0 < WAKE_TIMEOUT_S:
+        if gone():  # caller left while waiting: stop poking RunPod so it can scale back to zero
+            return False
         try:
             async with http.get(upstream("/ping"), timeout=aiohttp.ClientTimeout(total=25)) as r:
                 if r.status == 200:
@@ -128,7 +130,9 @@ async def agent_ws(req):
     try:
         async with aiohttp.ClientSession(headers=headers) as http:
             await status("connecting")
-            if not await wait_ready(http, status):
+            if not await wait_ready(http, status, lambda: ws.closed):
+                if ws.closed:
+                    return ws
                 await status("error", msg="The agent did not wake up in time. Please try again.")
                 return ws
             try:
