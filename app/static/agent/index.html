@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Talk to us</title>
+<style>
+:root{--bg:#07080b;--fg:#f3f4f6;--muted:#8b90a0;--accent:#c8f04a;--lvl:0;--mic:0}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:radial-gradient(1200px 700px at 50% 30%,#141822 0%,var(--bg) 60%);color:var(--fg);
+  font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden}
+main{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:24px;text-align:center}
+.stage{position:relative;width:min(62vmin,340px);aspect-ratio:1;display:grid;place-items:center}
+.ring{position:absolute;inset:0;border-radius:50%;border:2px solid var(--accent);opacity:calc(.08 + var(--lvl)*.9);
+  transform:scale(calc(1 + var(--lvl)*.22));transition:transform .08s linear,opacity .08s linear}
+.ring.r2{inset:-6%;opacity:calc(var(--lvl)*.55);transform:scale(calc(1 + var(--lvl)*.35));border-width:1px}
+.ring.r3{inset:-13%;opacity:calc(var(--lvl)*.3);transform:scale(calc(1 + var(--lvl)*.5));border-width:1px}
+.glow{position:absolute;inset:6%;border-radius:50%;box-shadow:0 0 calc(20px + var(--lvl)*90px) calc(var(--lvl)*24px) #c8f04a55}
+.face{position:relative;width:86%;aspect-ratio:1;border-radius:50%;overflow:hidden;background:linear-gradient(135deg,#6ee7ff,#a78bfa 50%,#f472b6);
+  transform:scale(calc(1 + var(--lvl)*.045)) rotate(calc(var(--lvl)*1.6deg)) translateY(calc(var(--lvl)*-3px));
+  transition:transform .07s linear;box-shadow:0 20px 60px #0009}
+.face img{width:100%;height:100%;object-fit:cover;display:block;filter:brightness(calc(.92 + var(--lvl)*.15))}
+.face .ini{position:absolute;inset:0;display:grid;place-items:center;font-size:clamp(48px,12vmin,96px);font-weight:800;color:#fff9}
+.idle .face{animation:breathe 4.5s ease-in-out infinite}
+@keyframes breathe{50%{transform:scale(1.015) translateY(-2px)}}
+.mic{position:absolute;right:6%;bottom:6%;width:44px;height:44px;border-radius:50%;background:#111318;border:1px solid #2a2d36;
+  display:grid;place-items:center;font-size:18px;box-shadow:0 0 0 calc(var(--mic)*14px) #6ee7ff33;transition:box-shadow .08s;opacity:0}
+.live .mic{opacity:1}
+h1{margin:0;font-size:24px;letter-spacing:.2px}
+.sub{color:var(--muted);margin-top:-16px}
+.bars{display:flex;gap:4px;height:26px;align-items:center}
+.bars i{width:4px;border-radius:3px;background:var(--accent);height:calc(4px + var(--h,0)*22px);opacity:.85;transition:height .07s}
+.caption{min-height:3.2em;max-width:640px;font-size:17px;color:#e5e7eb}
+.caption .you{color:var(--muted)}
+.status{color:var(--muted);font-size:13px;min-height:1.4em}
+.status.err{color:#fca5a5}
+button.call{border:0;border-radius:999px;padding:14px 30px;font-size:16px;font-weight:700;cursor:pointer;background:var(--accent);color:#111;
+  box-shadow:0 10px 30px #c8f04a33;display:flex;gap:10px;align-items:center}
+button.call.end{background:#ef4444;color:#fff;box-shadow:0 10px 30px #ef444433}
+button.call:disabled{opacity:.6;cursor:default}
+.note{position:fixed;bottom:10px;left:0;right:0;color:#5b6070;font-size:11px}
+</style>
+</head>
+<body>
+<main id="main" class="idle">
+  <div class="stage">
+    <div class="ring r3"></div><div class="ring r2"></div><div class="ring"></div><div class="glow"></div>
+    <div class="face" id="face"><span class="ini" id="ini">AI</span></div>
+    <div class="mic" title="Your microphone">🎙</div>
+  </div>
+  <h1 id="name">Assistant</h1>
+  <div class="sub" id="title"></div>
+  <div class="bars" id="bars"></div>
+  <div class="caption" id="caption"></div>
+  <button class="call" id="call">📞 Start conversation</button>
+  <div class="status" id="status"></div>
+</main>
+<div class="note">AI voice agent · speech by Kyutai Unmute · conversations are not recorded</div>
+
+<script src="/agent/static/recorder.min.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+const root = document.documentElement;
+for (let i = 0; i < 16; i++) $("#bars").appendChild(document.createElement("i"));
+const bars = [...document.querySelectorAll("#bars i")];
+let ws = null, ctx = null, rec = null, decoder = null, out = null, anOut = null, anIn = null, micStream = null, raf = 0;
+let live = false, agentText = "", userText = "", micDuration = 0;
+
+function setStatus(t, err){ const s = $("#status"); s.textContent = t || ""; s.className = "status" + (err ? " err" : ""); }
+function caption(){
+  $("#caption").innerHTML = (userText ? `<div class="you">“${esc(userText.slice(-140))}”</div>` : "") + esc(agentText.slice(-220));
+}
+function esc(s){ return s.replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+
+fetch("/agent/info").then(r => r.json()).then(i => {
+  $("#name").textContent = i.name; $("#title").textContent = i.title || ""; document.title = `Talk to ${i.name}`;
+  $("#ini").textContent = (i.name || "AI").split(/\s+/).map(w => w[0]).join("").slice(0, 2).toUpperCase();
+  if (i.avatar) { const im = new Image(); im.src = i.avatar; im.alt = i.name; im.onload = () => { $("#face").innerHTML = ""; $("#face").appendChild(im); }; }
+  if (!i.configured) setStatus("The voice agent is being set up.", true);
+}).catch(() => {});
+
+function level(an, buf){
+  an.getFloatTimeDomainData(buf); let s = 0; for (const v of buf) s += v * v;
+  return Math.min(1, Math.sqrt(s / buf.length) * 6);
+}
+let smooth = 0, smoothMic = 0;
+function animate(){
+  const b = new Float32Array(1024);
+  const lo = anOut ? level(anOut, b) : 0, li = anIn && live ? level(anIn, b) : 0;
+  smooth += (lo - smooth) * (lo > smooth ? .55 : .18); smoothMic += (li - smoothMic) * .3;
+  root.style.setProperty("--lvl", smooth.toFixed(3)); root.style.setProperty("--mic", smoothMic.toFixed(3));
+  bars.forEach((el, i) => el.style.setProperty("--h", Math.max(0, smooth * (0.45 + 0.55 * Math.abs(Math.sin(i * 1.7 + performance.now() / 140))) ).toFixed(3)));
+  raf = requestAnimationFrame(animate);
+}
+
+async function start(){
+  $("#call").disabled = true; setStatus("Allow the microphone to talk…");
+  try {
+    micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+  } catch { setStatus("Microphone access is needed to talk with the agent.", true); $("#call").disabled = false; return; }
+  ctx = new AudioContext(); await ctx.resume();
+  await ctx.audioWorklet.addModule("/agent/static/audio-output-processor.js");
+  out = new AudioWorkletNode(ctx, "audio-output-processor");
+  anOut = ctx.createAnalyser(); anOut.fftSize = 2048; out.connect(anOut); out.connect(ctx.destination);
+  anIn = ctx.createAnalyser(); anIn.fftSize = 2048; ctx.createMediaStreamSource(micStream).connect(anIn);
+  decoder = new Worker("/agent/static/decoderWorker.min.js");
+  decoder.onmessage = e => { if (e.data) out.port.postMessage({ frame: e.data[0], type: "audio", micDuration }); };
+  decoder.postMessage({ command: "init", bufferLength: 960 * ctx.sampleRate / 24000, decoderSampleRate: 24000,
+                        outputBufferSampleRate: ctx.sampleRate, resampleQuality: 0 });
+  cancelAnimationFrame(raf); animate();
+
+  ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/agent/ws");
+  ws.onmessage = e => onMsg(JSON.parse(e.data));
+  ws.onclose = () => stop(live ? "Call ended." : null);
+  ws.onerror = () => setStatus("Connection problem. Please try again.", true);
+  $("#call").disabled = false; $("#call").className = "call end"; $("#call").textContent = "✕ End call";
+  $("#main").className = "";
+  setStatus("Connecting…");
+}
+
+function startMic(){
+  rec = new Recorder({
+    mediaTrackConstraints: { audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: true, channelCount: 1 }, video: false },
+    encoderPath: "/agent/static/encoderWorker.min.js", bufferLength: Math.round(960 * ctx.sampleRate / 24000),
+    encoderFrameSize: 20, encoderSampleRate: 24000, maxFramesPerPage: 2, numberOfChannels: 1, recordingGain: 1,
+    resampleQuality: 3, encoderComplexity: 0, encoderApplication: 2049, streamPages: true });
+  rec.ondataavailable = data => {
+    micDuration = rec.encodedSamplePosition / 48000;
+    if (ws && ws.readyState === 1) {
+      let bin = ""; for (let i = 0; i < data.length; i++) bin += String.fromCharCode(data[i]);
+      ws.send(JSON.stringify({ type: "input_audio_buffer.append", audio: btoa(bin) }));
+    }
+  };
+  rec.start();
+}
+
+function onMsg(m){
+  if (m.type === "agent.status") {
+    if (m.status === "waking") setStatus(`Waking up the agent… ${m.waited}s (first call can take 1–3 minutes)`);
+    else if (m.status === "connecting") setStatus("Connecting…");
+    else if (m.status === "live") { live = true; $("#main").className = "live"; setStatus("Live — just start talking"); startMic(); }
+    else if (m.status === "error" || m.status === "ended") setStatus(m.message, m.status === "error");
+    return;
+  }
+  if (m.type === "response.audio.delta") {
+    const s = atob(m.delta), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
+    decoder.postMessage({ command: "decode", pages: u }, [u.buffer]);
+  } else if (m.type === "response.created") { agentText = ""; caption(); }
+  else if (m.type === "response.text.delta") { agentText += (agentText ? " " : "") + m.delta; caption(); }
+  else if (m.type === "conversation.item.input_audio_transcription.delta") { userText += (userText ? " " : "") + m.delta; caption(); }
+  else if (m.type === "input_audio_buffer.speech_started") { userText = ""; }
+  else if (m.type === "error" && m.error && m.error.type !== "warning") setStatus(m.error.message, true);
+}
+
+function stop(msg){
+  live = false;
+  try { rec && rec.stop(); } catch {} rec = null;
+  try { ws && ws.readyState <= 1 && ws.close(); } catch {} ws = null;
+  try { micStream && micStream.getTracks().forEach(t => t.stop()); } catch {} micStream = null;
+  try { decoder && decoder.terminate(); } catch {} decoder = null;
+  try { ctx && ctx.close(); } catch {} ctx = null; anOut = anIn = out = null;
+  cancelAnimationFrame(raf); root.style.setProperty("--lvl", 0); root.style.setProperty("--mic", 0);
+  bars.forEach(el => el.style.setProperty("--h", 0));
+  $("#main").className = "idle"; $("#call").className = "call"; $("#call").textContent = "📞 Start conversation"; $("#call").disabled = false;
+  if (msg !== null && msg !== undefined && !$("#status").classList.contains("err")) setStatus(msg);
+}
+
+$("#call").onclick = () => (ws ? stop("Call ended.") : start());
+</script>
+</body>
+</html>

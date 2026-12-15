@@ -17,6 +17,7 @@ import re
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -278,6 +279,70 @@ def add_user_voice(req):
     return v
 
 
+# ---------------------------------------------------------------- voice agent settings (public page is served by relay.py)
+AGENT_DIR = DATA / "agent"
+AGENT_DEFAULTS = {
+    "name": "Ava",
+    "title": "Your AI assistant",
+    "voice": "unmute-prod-website/p329_022.wav",
+    "instructions": "You are a friendly, concise voice assistant for our company. Greet the caller, ask how you can help, "
+                    "and keep every answer short and conversational.",
+}
+# Kyutai TTS voices that the worker loads (kyutai/tts-voices, unmute-prod-website/**).
+AGENT_VOICES = [
+    {"id": "unmute-prod-website/p329_022.wav", "name": "Watercooler", "desc": "English, friendly, casual"},
+    {"id": "unmute-prod-website/developer-1.mp3", "name": "Dev", "desc": "English, male, upbeat"},
+    {"id": "unmute-prod-website/ex04_narration_longform_00001.wav", "name": "Narrator", "desc": "English, calm narration"},
+    {"id": "unmute-prod-website/freesound/440565_why-is-there-educationwav.mp3", "name": "Gertrude", "desc": "English, warm, older"},
+    {"id": "unmute-prod-website/freesound/519189_request-42---hmm-i-dont-knowwav.mp3", "name": "Quiz host", "desc": "English, male, UK"},
+    {"id": "unmute-prod-website/degaulle-2.wav", "name": "Charles", "desc": "French accent, male, formal"},
+    {"id": "unmute-prod-website/developpeuse-3.wav", "name": "Développeuse", "desc": "French, female"},
+    {"id": "unmute-prod-website/fabieng-enhanced-v2.wav", "name": "Fabien", "desc": "French, male"},
+]
+IMAGE_EXT = {"image/png": "png", "image/jpeg": "jpg", "image/jpg": "jpg", "image/webp": "webp", "image/gif": "gif"}
+
+
+def agent_settings():
+    try:
+        return {**AGENT_DEFAULTS, **json.loads((AGENT_DIR / "settings.json").read_text())}
+    except Exception:
+        return dict(AGENT_DEFAULTS)
+
+
+def agent_state():
+    av = next(iter(sorted(AGENT_DIR.glob("avatar.*"))), None) if AGENT_DIR.exists() else None
+    return {**agent_settings(), "voices": [
+                {**v, "preview": "https://huggingface.co/kyutai/tts-voices/resolve/main/" + urllib.parse.quote(v["id"])}
+                for v in AGENT_VOICES],
+            "avatar": f"/agent/avatar?v={int(av.stat().st_mtime)}" if av else None,
+            "endpoint": bool(os.environ.get("AGENT_ENDPOINT_ID")), "page": "/agent"}
+
+
+def save_agent(req):
+    cur = agent_settings()
+    for k, lim in (("name", 40), ("title", 80), ("instructions", 4000)):
+        if k in req:
+            cur[k] = str(req[k]).strip()[:lim] or AGENT_DEFAULTS[k]
+    if "voice" in req:
+        if req["voice"] not in {v["id"] for v in AGENT_VOICES}:
+            raise ValueError("Unknown voice")
+        cur["voice"] = req["voice"]
+    AGENT_DIR.mkdir(parents=True, exist_ok=True)
+    (AGENT_DIR / "settings.json").write_text(json.dumps(cur, indent=1))
+    if "avatar" in req and req["avatar"]:
+        m = re.match(r"data:([^;,]+)?(;base64)?,(.*)", req["avatar"], re.S)
+        ext = m and IMAGE_EXT.get((m.group(1) or "").lower())
+        if not ext:
+            raise ValueError("Avatar must be a PNG, JPG, WebP or GIF image")
+        raw = base64.b64decode(m.group(3))
+        if len(raw) > 8 * 1024 * 1024:
+            raise ValueError("Avatar too large (8 MB max)")
+        for f in AGENT_DIR.glob("avatar.*"):
+            f.unlink()
+        (AGENT_DIR / f"avatar.{ext}").write_bytes(raw)
+    return agent_state()
+
+
 # ---------------------------------------------------------------- RunPod
 def runpod(method, path, body=None):
     cfg = env()
@@ -500,6 +565,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_file(safe(STATIC, p[len("/static/"):]))
         if p.startswith("/videos/"):
             return self.send_file(safe(VIDEOS, p[len("/videos/"):]))
+        if p == "/api/agent":
+            return self.send_json(agent_state())
         if p == "/api/playbook":
             return self.send_json({"text": PLAYBOOK.read_text() if PLAYBOOK.exists() else ""})
         if p == "/api/voices":
@@ -555,6 +622,12 @@ class Handler(BaseHTTPRequestHandler):
             return
         if not self.authed():
             return
+        if self.path == "/api/agent":
+            n = min(int(self.headers.get("Content-Length") or 0), 12 * 1024 * 1024)
+            try:
+                return self.send_json(save_agent(json.loads(self.rfile.read(n) or b"{}")))
+            except ValueError as e:
+                return self.send_json({"error": str(e)}, 400)
         if self.path == "/api/playbook":
             n = min(int(self.headers.get("Content-Length") or 0), 300000)
             text = (json.loads(self.rfile.read(n) or b"{}").get("text") or "").strip()

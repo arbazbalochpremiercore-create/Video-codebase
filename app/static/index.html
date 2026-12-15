@@ -103,6 +103,16 @@ main{overflow:auto;min-height:0}
 .pbrow .sp{flex:1;color:var(--muted);font-size:12px}
 .pbrow button{border:1px solid #2a2c33;background:#1c1d22;color:inherit;border-radius:8px;padding:7px 14px;cursor:pointer}
 .pbrow button.pri{background:var(--accent);color:#111;border-color:transparent;font-weight:700}
+.agbtn{border:1px solid #2a2c33;background:#1c1d22;color:inherit;border-radius:999px;padding:4px 10px;font-size:12px;cursor:pointer}
+.agform{display:grid;grid-template-columns:150px 1fr;gap:12px 16px;overflow:auto;padding-right:4px}
+.agform label{color:var(--muted);font-size:12px;padding-top:8px}
+.agform input,.agform select,.agform textarea{width:100%;box-sizing:border-box;background:#0d0e11;color:inherit;border:1px solid #2a2c33;
+  border-radius:8px;padding:8px 10px;font:inherit}
+.agform textarea{min-height:150px;resize:vertical}
+.agav{display:flex;gap:14px;align-items:center}
+.agav .pic{width:84px;height:84px;border-radius:50%;background:linear-gradient(135deg,#6ee7ff,#a78bfa 50%,#f472b6) center/cover;flex:none}
+.agrow{display:flex;gap:8px;align-items:center}
+.aglink{color:var(--accent);word-break:break-all}
 .lb{position:fixed;inset:0;background:#000d;display:none;align-items:center;justify-content:center;z-index:20;padding:30px}
 .lb.on{display:flex}
 .lb video{max-width:100%;max-height:100%;border-radius:12px}
@@ -112,7 +122,8 @@ main{overflow:auto;min-height:0}
 <body>
 <div class="app">
   <aside>
-    <div class="brand"><div class="logo"></div><b>Flowstage</b><small>HyperFlow H3 Flash</small></div>
+    <div class="brand"><div class="logo"></div><b>Flowstage</b><small>HyperFlow H3 Flash</small>
+      <button class="agbtn" id="agOpen" title="Voice agent settings">🎙 Agent</button></div>
     <div class="form">
       <div>
         <label class="t">Mode</label>
@@ -198,6 +209,23 @@ main{overflow:auto;min-height:0}
   <textarea id="pbText" spellcheck="false" placeholder="Paste your prompt-writing rules here…"></textarea>
   <div class="pbrow"><span class="sp" id="pbStat"></span>
     <button id="pbCancel">Cancel</button><button class="pri" id="pbSave">Save</button></div>
+</div></div>
+<div class="pbm" id="agm"><div class="pbbox" style="height:auto;max-height:90vh">
+  <h3>🎙 Voice agent</h3>
+  <p>A live voice assistant for your website. Visitors open the public page, press call and talk; it answers out loud with your avatar
+     animating as it speaks. Public page: <a class="aglink" id="agLink" target="_blank"></a></p>
+  <div class="agform">
+    <label>Avatar / logo</label>
+    <div class="agav"><div class="pic" id="agPic"></div>
+      <div><button class="agbtn" id="agUp">Upload image</button><div class="hint" style="margin-top:6px;color:var(--muted);font-size:12px">
+        Square PNG/JPG of a person or your logo works best.</div></div></div>
+    <label>Name</label><input id="agName" maxlength="40">
+    <label>Subtitle</label><input id="agTitle" maxlength="80">
+    <label>Voice</label><div class="agrow"><select id="agVoice"></select><button class="agbtn" id="agPlay">▶ Listen</button></div>
+    <label>Instructions</label><textarea id="agIns" maxlength="4000"
+      placeholder="Who the agent is, what your company does, what it should help with, what it must not say…"></textarea>
+  </div>
+  <div class="pbrow"><span class="sp" id="agStat"></span><button id="agCancel">Close</button><button class="pri" id="agSave">Save</button></div>
 </div></div>
 <div class="lb" id="lb"><video id="lbv" controls autoplay></video></div>
 
@@ -356,6 +384,44 @@ $("#enh").onclick = async () => {
 $("#undoEnh").onclick = () => {
   if (beforeEnhance !== null) $("#prompt").value = beforeEnhance;
   beforeEnhance = null; $("#undoEnh").hidden = true; $("#prompt").style.minHeight = "";
+};
+
+// voice agent settings
+let agAvatar = null, agAudio = null, agState = null;
+$("#agOpen").onclick = async () => {
+  $("#agm").classList.add("open"); $("#agStat").textContent = "Loading…"; agAvatar = null;
+  try {
+    agState = await (await fetch("/api/agent")).json();
+    $("#agName").value = agState.name; $("#agTitle").value = agState.title; $("#agIns").value = agState.instructions;
+    $("#agVoice").innerHTML = agState.voices.map(v => `<option value="${esc(v.id)}">${esc(v.name)} — ${esc(v.desc)}</option>`).join("");
+    $("#agVoice").value = agState.voice;
+    $("#agPic").style.backgroundImage = agState.avatar ? `url("${agState.avatar}")` : "";
+    const url = location.origin + agState.page; $("#agLink").href = url; $("#agLink").textContent = url;
+    $("#agStat").textContent = agState.endpoint ? "" : "Agent GPU endpoint is not connected yet.";
+  } catch { $("#agStat").textContent = "Could not load settings"; }
+};
+$("#agCancel").onclick = () => { $("#agm").classList.remove("open"); agAudio && agAudio.pause(); };
+$("#agPlay").onclick = () => {
+  const v = agState && agState.voices.find(x => x.id === $("#agVoice").value); if (!v) return;
+  if (agAudio) agAudio.pause(); agAudio = new Audio(v.preview); agAudio.play().catch(() => {});
+};
+$("#agUp").onclick = () => {
+  const i = document.createElement("input"); i.type = "file"; i.accept = "image/png,image/jpeg,image/webp,image/gif";
+  i.onchange = () => { const f = i.files[0]; if (!f) return; const fr = new FileReader();
+    fr.onload = () => { agAvatar = fr.result; $("#agPic").style.backgroundImage = `url("${agAvatar}")`; $("#agStat").textContent = "Unsaved"; };
+    fr.readAsDataURL(f); };
+  i.click();
+};
+$("#agSave").onclick = async () => {
+  $("#agSave").disabled = true; $("#agStat").textContent = "Saving…";
+  try {
+    const body = { name: $("#agName").value, title: $("#agTitle").value, voice: $("#agVoice").value, instructions: $("#agIns").value };
+    if (agAvatar) body.avatar = agAvatar;
+    const r = await fetch("/api/agent", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body) });
+    const j = await r.json(); if (!r.ok) throw new Error(j.error || "Save failed");
+    agState = j; agAvatar = null; $("#agStat").textContent = "Saved ✓";
+  } catch (e) { $("#agStat").textContent = e.message; }
+  finally { $("#agSave").disabled = false; }
 };
 
 // playbook editor
