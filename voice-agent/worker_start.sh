@@ -8,7 +8,8 @@ MOSHI_PY=4fae088e130f6b44d489aefc0ef1836745e921de
 export PATH=/root/.local/bin:$PATH HF_HOME=/root/.cache/huggingface DEBIAN_FRONTEND=noninteractive
 log(){ echo "[voice-agent $(date +%T)] $*"; }
 
-command -v curl >/dev/null || { apt-get update -qq && apt-get install -y -qq curl ca-certificates >/dev/null; }
+# curl for downloads; gcc/g++ because the TTS uses torch.compile (Triton builds small C helpers)
+command -v gcc >/dev/null && command -v curl >/dev/null || { apt-get update -qq && apt-get install -y -qq --no-install-recommends curl ca-certificates gcc g++ libc6-dev >/dev/null; }
 command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/0.7.2/install.sh | sh
 mkdir -p /opt/va /tmp/unmute_logs && cd /opt/va
 [ -x bin/moshi-server ] || { log "fetching moshi-server"; curl -fsSL "$MOSHI_URL" | tar xz; }
