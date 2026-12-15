@@ -1,4 +1,5 @@
 """Unmute backend + /ping health route for a RunPod load-balancing serverless worker."""
+import logging
 import os
 
 import httpx
@@ -6,6 +7,9 @@ import uvicorn
 from fastapi import Response
 
 from unmute.main_websocket import app  # noqa: E402  (the official Unmute FastAPI app: /v1/realtime, /v1/health, ...)
+
+
+logging.getLogger("httpx").setLevel(logging.WARNING)
 
 
 @app.get("/ping")

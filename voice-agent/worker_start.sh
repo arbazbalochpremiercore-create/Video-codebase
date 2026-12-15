@@ -22,9 +22,15 @@ uv sync --locked -q || { log "uv sync (tts) failed"; exit 1; }
 source .venv/bin/activate
 export LD_LIBRARY_PATH=$(python -c 'import sysconfig; print(sysconfig.get_config_var("LIBDIR"))'):${LD_LIBRARY_PATH:-}
 log "starting STT :8090 and TTS :8089"
-/opt/va/bin/moshi-server worker --config /opt/va/stt.toml --port 8090 > /tmp/unmute_logs/stt.out 2>&1 &
-/opt/va/bin/moshi-server worker --config /opt/va/tts.toml --port 8089 > /tmp/unmute_logs/tts.out 2>&1 &
-( tail -F /tmp/unmute_logs/stt.out /tmp/unmute_logs/tts.out 2>/dev/null | grep --line-buffered -iE 'error|panic|listening|loaded|warn' ) &
+supervise(){  # keep a speech server running; restart it if it exits
+  local name=$1 port=$2
+  while true; do
+    /opt/va/bin/moshi-server worker --config /opt/va/$name.toml --port $port 2>&1 | sed -u "s/^/[$name] /"
+    log "$name exited; restarting in 5s"; sleep 5
+  done
+}
+supervise stt 8090 &
+supervise tts 8089 &
 deactivate; cd /opt/va
 
 log "Unmute backend"
