@@ -289,15 +289,34 @@ AGENT_DEFAULTS = {
                     "and keep every answer short and conversational.",
 }
 # Kyutai TTS voices that the worker loads (kyutai/tts-voices, unmute-prod-website/**).
-AGENT_VOICES = [
-    {"id": "unmute-prod-website/p329_022.wav", "name": "Watercooler", "desc": "English, friendly, casual"},
-    {"id": "unmute-prod-website/developer-1.mp3", "name": "Dev", "desc": "English, male, upbeat"},
-    {"id": "unmute-prod-website/ex04_narration_longform_00001.wav", "name": "Narrator", "desc": "English, calm narration"},
-    {"id": "unmute-prod-website/freesound/440565_why-is-there-educationwav.mp3", "name": "Gertrude", "desc": "English, warm, older"},
-    {"id": "unmute-prod-website/freesound/519189_request-42---hmm-i-dont-knowwav.mp3", "name": "Quiz host", "desc": "English, male, UK"},
-    {"id": "unmute-prod-website/degaulle-2.wav", "name": "Charles", "desc": "French accent, male, formal"},
-    {"id": "unmute-prod-website/developpeuse-3.wav", "name": "Développeuse", "desc": "French, female"},
-    {"id": "unmute-prod-website/fabieng-enhanced-v2.wav", "name": "Fabien", "desc": "French, male"},
+AGENT_VOICES = [  # only voices licensed for commercial use (CC BY 4.0 / CC BY 3.0 / CC0); preview via Hugging Face
+    {"id": "unmute-prod-website/p329_022.wav", "name": "Olivia", "desc": "Female · American · friendly", "group": "English"},
+    {"id": "unmute-prod-website/developer-1.mp3", "name": "Dev", "desc": "Male · upbeat, casual", "group": "English"},
+    {"id": "unmute-prod-website/default_voice.wav", "name": "Sam", "desc": "Neutral · clear", "group": "English"},
+    {"id": "unmute-prod-website/freesound/440565_why-is-there-educationwav.mp3", "name": "Gertrude", "desc": "Female · warm, older", "group": "English"},
+    {"id": "unmute-prod-website/freesound/519189_request-42---hmm-i-dont-knowwav.mp3", "name": "Oscar", "desc": "Male · British · dry", "group": "English"},
+    {"id": "alba-mackenna/casual.wav", "name": "Alba (casual)", "desc": "Female · Scottish · relaxed", "group": "English"},
+    {"id": "alba-mackenna/merchant.wav", "name": "Alba (merchant)", "desc": "Female · lively, salesy", "group": "English"},
+    {"id": "alba-mackenna/announcer.wav", "name": "Alba (announcer)", "desc": "Female · energetic announcer", "group": "English"},
+    {"id": "alba-mackenna/a-moment-by.wav", "name": "Alba (calm)", "desc": "Female · soft, calm", "group": "English"},
+    {"id": "vctk/p225_023.wav", "name": "Emma", "desc": "Female · English (South)", "group": "British & Irish"},
+    {"id": "vctk/p226_023.wav", "name": "Henry", "desc": "Male · English (Surrey)", "group": "British & Irish"},
+    {"id": "vctk/p227_023.wav", "name": "Arthur", "desc": "Male · English (Cumbria)", "group": "British & Irish"},
+    {"id": "vctk/p228_023.wav", "name": "Sophie", "desc": "Female · English (South)", "group": "British & Irish"},
+    {"id": "vctk/p229_023.wav", "name": "Lucy", "desc": "Female · English (South)", "group": "British & Irish"},
+    {"id": "vctk/p230_023.wav", "name": "Hannah", "desc": "Female · English (Stockton)", "group": "British & Irish"},
+    {"id": "vctk/p231_023.wav", "name": "Chloe", "desc": "Female · English (South)", "group": "British & Irish"},
+    {"id": "vctk/p232_023.wav", "name": "George", "desc": "Male · English (South)", "group": "British & Irish"},
+    {"id": "vctk/p233_023.wav", "name": "Megan", "desc": "Female · English (Staffordshire)", "group": "British & Irish"},
+    {"id": "vctk/p234_023.wav", "name": "Isla", "desc": "Female · Scottish", "group": "British & Irish"},
+    {"id": "vctk/p236_023.wav", "name": "Holly", "desc": "Female · English (Manchester)", "group": "British & Irish"},
+    {"id": "vctk/p237_023.wav", "name": "Callum", "desc": "Male · Scottish", "group": "British & Irish"},
+    {"id": "vctk/p238_023.wav", "name": "Niamh", "desc": "Female · Northern Irish", "group": "British & Irish"},
+    {"id": "vctk/p239_023.wav", "name": "Amelia", "desc": "Female · English (South-West)", "group": "British & Irish"},
+    {"id": "vctk/p240_023.wav", "name": "Rose", "desc": "Female · English (South)", "group": "British & Irish"},
+    {"id": "vctk/p241_023.wav", "name": "Fraser", "desc": "Male · Scottish", "group": "British & Irish"},
+    {"id": "unmute-prod-website/developpeuse-3.wav", "name": "Camille", "desc": "Female · French", "group": "French"},
+    {"id": "unmute-prod-website/fabieng-enhanced-v2.wav", "name": "Fabien", "desc": "Male · French", "group": "French"},
 ]
 IMAGE_EXT = {"image/png": "png", "image/jpeg": "jpg", "image/jpg": "jpg", "image/webp": "webp", "image/gif": "gif"}
 

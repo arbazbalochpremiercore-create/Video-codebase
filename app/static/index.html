@@ -221,7 +221,7 @@ main{overflow:auto;min-height:0}
         Square PNG/JPG of a person or your logo works best.</div></div></div>
     <label>Name</label><input id="agName" maxlength="40">
     <label>Subtitle</label><input id="agTitle" maxlength="80">
-    <label>Voice</label><div class="agrow"><select id="agVoice"></select><button class="agbtn" id="agPlay">▶ Listen</button></div>
+    <label>Voice<br><small style="font-size:10px">27 voices · CC BY / CC0 (Kyutai tts-voices: VCTK, Alba MacKenna, Freesound)</small></label><div class="agrow"><select id="agVoice"></select><button class="agbtn" id="agPlay">▶ Listen</button></div>
     <label>Instructions</label><textarea id="agIns" maxlength="4000"
       placeholder="Who the agent is, what your company does, what it should help with, what it must not say…"></textarea>
   </div>
@@ -393,7 +393,9 @@ $("#agOpen").onclick = async () => {
   try {
     agState = await (await fetch("/api/agent")).json();
     $("#agName").value = agState.name; $("#agTitle").value = agState.title; $("#agIns").value = agState.instructions;
-    $("#agVoice").innerHTML = agState.voices.map(v => `<option value="${esc(v.id)}">${esc(v.name)} — ${esc(v.desc)}</option>`).join("");
+    const groups = [...new Set(agState.voices.map(v => v.group || "Voices"))];
+    $("#agVoice").innerHTML = groups.map(g => `<optgroup label="${esc(g)}">` + agState.voices.filter(v => (v.group || "Voices") === g)
+      .map(v => `<option value="${esc(v.id)}">${esc(v.name)} — ${esc(v.desc)}</option>`).join("") + "</optgroup>").join("");
     $("#agVoice").value = agState.voice;
     $("#agPic").style.backgroundImage = agState.avatar ? `url("${agState.avatar}")` : "";
     const url = location.origin + agState.page; $("#agLink").href = url; $("#agLink").textContent = url;
